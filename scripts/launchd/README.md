@@ -102,6 +102,14 @@ Environment variables set inside the plist:
 - `PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin` — so `gh` and `claude` resolve
 - `PYTHONUNBUFFERED=1` — log lines flush immediately
 
+## Why some plists start `/bin/sh` instead of `.venv/bin/python`
+
+macOS launchd pins each agent in `~/Library/LaunchAgents` to the code signature of the program it spawns (`launchctl print gui/$(id -u)/<label>` shows `managed LWCR`). Homebrew's python is ad-hoc signed, so every `brew upgrade python@3.14` gives it a new signature, and the venv python is a symlink to it. The next time each pinned job starts, launchd kills it with SIGKILL before it runs a line: `launchctl list` shows exit -9, and the logs stay empty. launchd then re-pins the job, so the run after that works. This is how the 2026-09-28 Python 3.14.7 upgrade cost Luna's Sep 28 20:10 evening and Sep 29 07:40 morning check-ins.
+
+`luna-checkin-morning`, `luna-checkin-evening` and `memory-canary` therefore start `/bin/sh`, which only changes with macOS updates, and it `exec`s the venv python, so the pin never sees Homebrew's binary. Each run writes a `=== <timestamp> start` line first, so a run that dies before printing still shows up in its log. The daemons that start via `/usr/bin/caffeinate` are already safe for the same reason. The same fix went into `~/Projects/trading-agent` (its README has the full history).
+
+These three are not in `install.sh`. After editing one, copy it into `~/Library/LaunchAgents/`, check `launchctl print gui/$(id -u)/<label>` shows `state = not running`, then reload it with `launchctl bootout gui/$(id -u)/<label>` and `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist`.
+
 ## Troubleshooting
 
 - **Logs file empty for 30+ seconds:** the daemon may be erroring before it gets to the first log line. `launchctl print` to confirm.
