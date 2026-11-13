@@ -49,6 +49,20 @@ class TestLaunchdPlists(unittest.TestCase):
                         f"(spell flags out in prose instead)",
                     )
 
+    def test_no_plist_spawns_python_directly(self):
+        # launchd pins each agent to the signature of the binary it spawns, and
+        # Homebrew's python changes signature on every upgrade, so a job that
+        # spawns it directly is SIGKILLed on its next run. See launchd/README.md.
+        for path in self._plists():
+            with path.open("rb") as fh:
+                program = plistlib.load(fh)["ProgramArguments"][0]
+            with self.subTest(plist=path.name):
+                self.assertFalse(
+                    Path(program).name.startswith("python"),
+                    f"{path.name} spawns {program} directly; start /bin/sh "
+                    f"and exec it instead",
+                )
+
 
 if __name__ == "__main__":
     unittest.main()

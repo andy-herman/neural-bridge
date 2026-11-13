@@ -11,8 +11,16 @@
          token goes stale (every model 403). See scripts/model_gateway.py.
          claude_env falls back to :4141 when this is down, so the fleet keeps
          running on 4.x models if it ever is. -->
+    <!-- Spawned via /bin/sh, never the venv python directly: launchd pins each
+         agent to the code signature of the binary it spawns, and Homebrew's python
+         is ad-hoc signed, so after each `brew upgrade python` launchd SIGKILLs the
+         next run before it runs a line. See README.md. -->
     <key>ProgramArguments</key>
     <array>
+        <string>/bin/sh</string>
+        <string>-c</string>
+        <string>echo "=== $(date '+%F %T %Z') start"; exec "$@"</string>
+        <string>sh</string>
         <string>/Users/andyherman/Development/neural-bridge/.venv/bin/python</string>
         <string>-m</string>
         <string>scripts.model_gateway</string>

@@ -15,8 +15,16 @@
          No Discord summary (compile runs with no-discord): the cards are the
          notice. Since 2026-10-16; before that compile.py ran here directly
          and wrote into the shared checkout. -->
+    <!-- Spawned via /bin/sh, never the venv python directly: launchd pins each
+         agent to the code signature of the binary it spawns, and Homebrew's python
+         is ad-hoc signed, so after each `brew upgrade python` launchd SIGKILLs the
+         next run before it runs a line. See README.md. -->
     <key>ProgramArguments</key>
     <array>
+        <string>/bin/sh</string>
+        <string>-c</string>
+        <string>echo "=== $(date '+%F %T %Z') start"; exec "$@"</string>
+        <string>sh</string>
         <string>/Users/andyherman/Development/neural-bridge/.venv/bin/python</string>
         <string>-m</string>
         <string>scripts.review_queue.promotions</string>
