@@ -65,6 +65,21 @@ fi
 mkdir -p "${LAUNCH_AGENTS_DIR}"
 mkdir -p "${LOG_DIR}"
 
+# Named wrappers. A plist whose program sits in WRAPPER_DIR starts a copy of
+# job-wrapper.sh named after the job, so System Settings > Login Items lists
+# the job by that name instead of "sh". This covers every plist here, not just
+# AGENTS, and runs before any bootstrap. An identical copy is left alone.
+WRAPPER_DIR="${HOME}/.local/libexec/launchd"
+mkdir -p "${WRAPPER_DIR}"
+for plist in "${SOURCE_DIR}"/*.plist; do
+    program=$(/usr/libexec/PlistBuddy -c "Print :ProgramArguments:0" "${plist}" 2>/dev/null) || continue
+    [[ "${program}" == "${WRAPPER_DIR}/"* ]] || continue
+    if ! cmp -s "${SOURCE_DIR}/job-wrapper.sh" "${program}"; then
+        install -m 755 "${SOURCE_DIR}/job-wrapper.sh" "${program}"
+        echo "Installed wrapper ${program}"
+    fi
+done
+
 install_agent() {
     local label="$1"
     local plist="${label}.plist"

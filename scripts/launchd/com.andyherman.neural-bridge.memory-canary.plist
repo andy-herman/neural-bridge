@@ -17,16 +17,13 @@
          the quiet flag so a healthy run prints only its start line and only
          real degradation reaches the log.
 
-         Spawned via /bin/sh, never the venv python directly: launchd pins each
+         Spawned via its named sh wrapper, never the venv python directly: launchd pins each
          agent to the code signature of the binary it spawns, Homebrew's python
          is ad-hoc signed, so after each `brew upgrade python` launchd SIGKILLs
          the next run before it runs a line. See scripts/launchd/README.md. -->
     <key>ProgramArguments</key>
     <array>
-        <string>/bin/sh</string>
-        <string>-c</string>
-        <string>echo "=== $(date '+%F %T %Z') start"; exec "$@"</string>
-        <string>sh</string>
+        <string>/Users/andyherman/.local/libexec/launchd/nb-memory-canary</string>
         <string>/Users/andyherman/Development/neural-bridge/.venv/bin/python</string>
         <string>-m</string>
         <string>scripts.memory_canary</string>

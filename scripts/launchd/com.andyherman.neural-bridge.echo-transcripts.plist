@@ -25,16 +25,13 @@
            fresh when synthesis reads it.
 
          Closes #143. -->
-    <!-- Spawned via /bin/sh, never the venv python directly: launchd pins each
+    <!-- Spawned via its named sh wrapper, never the venv python directly: launchd pins each
          agent to the code signature of the binary it spawns, and Homebrew's python
          is ad-hoc signed, so after each `brew upgrade python` launchd SIGKILLs the
          next run before it runs a line. See README.md. -->
     <key>ProgramArguments</key>
     <array>
-        <string>/bin/sh</string>
-        <string>-c</string>
-        <string>echo "=== $(date '+%F %T %Z') start"; exec "$@"</string>
-        <string>sh</string>
+        <string>/Users/andyherman/.local/libexec/launchd/nb-echo-transcripts</string>
         <string>/Users/andyherman/Development/neural-bridge/.venv/bin/python</string>
         <string>/Users/andyherman/Development/neural-bridge/scripts/echo/ingest_claude_transcripts.py</string>
     </array>

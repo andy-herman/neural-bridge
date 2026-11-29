@@ -9,16 +9,13 @@
          the blog repo, generates a LinkedIn variant via claude -p, generates
          a deterministic X draft, writes both to the vault, posts a Discord
          briefing. -->
-    <!-- Spawned via /bin/sh, never the venv python directly: launchd pins each
+    <!-- Spawned via its named sh wrapper, never the venv python directly: launchd pins each
          agent to the code signature of the binary it spawns, and Homebrew's python
          is ad-hoc signed, so after each `brew upgrade python` launchd SIGKILLs the
          next run before it runs a line. See README.md. -->
     <key>ProgramArguments</key>
     <array>
-        <string>/bin/sh</string>
-        <string>-c</string>
-        <string>echo "=== $(date '+%F %T %Z') start"; exec "$@"</string>
-        <string>sh</string>
+        <string>/Users/andyherman/.local/libexec/launchd/nb-publish-prep</string>
         <string>/Users/andyherman/Development/neural-bridge/.venv/bin/python</string>
         <string>-m</string>
         <string>scripts.publish.prepare_week</string>

@@ -17,6 +17,9 @@ from pathlib import Path
 
 LAUNCHD_DIR = Path(__file__).resolve().parent / "launchd"
 COMMENT_RE = re.compile(r"<!--(.*?)-->", re.DOTALL)
+# install.sh copies launchd/job-wrapper.sh here under each job's name.
+WRAPPER_DIR = "/Users/andyherman/.local/libexec/launchd"
+LABEL_PREFIX = "com.andyherman.neural-bridge."
 
 
 class TestLaunchdPlists(unittest.TestCase):
@@ -59,9 +62,35 @@ class TestLaunchdPlists(unittest.TestCase):
             with self.subTest(plist=path.name):
                 self.assertFalse(
                     Path(program).name.startswith("python"),
-                    f"{path.name} spawns {program} directly; start /bin/sh "
-                    f"and exec it instead",
+                    f"{path.name} spawns {program} directly; start its named "
+                    f"wrapper and exec it from there instead",
                 )
+
+    def test_wrapped_jobs_start_a_wrapper_named_after_the_job(self):
+        # System Settings lists a job by the file launchd starts, so a job that
+        # starts plain /bin/sh appears as one more anonymous "sh". Each job
+        # starts its own copy of job-wrapper.sh, named nb-<job>.
+        for path in self._plists():
+            with path.open("rb") as fh:
+                program = plistlib.load(fh)["ProgramArguments"][0]
+            with self.subTest(plist=path.name):
+                self.assertNotEqual(
+                    program, "/bin/sh",
+                    f"{path.name} starts /bin/sh, which Login Items shows as "
+                    f"'sh'; start {WRAPPER_DIR}/nb-<job> instead",
+                )
+                if program.startswith(WRAPPER_DIR + "/"):
+                    self.assertEqual(
+                        Path(program).name,
+                        "nb-" + path.stem.removeprefix(LABEL_PREFIX),
+                    )
+
+    def test_job_wrapper_execs_its_arguments(self):
+        wrapper = LAUNCHD_DIR / "job-wrapper.sh"
+        text = wrapper.read_text(encoding="utf-8")
+        self.assertTrue(text.startswith("#!/bin/sh\n"))
+        self.assertTrue(text.rstrip().endswith('exec "$@"'))
+        self.assertTrue(wrapper.stat().st_mode & 0o111, "job-wrapper.sh must be executable")
 
 
 if __name__ == "__main__":

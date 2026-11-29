@@ -9,6 +9,7 @@ The daemon launches at user login (Mac Mini boot for the deploy target), restart
 - `com.andyherman.neural-bridge.discord-bot.plist` — the launchd plist
 - `install.sh` — copies the plist into `~/Library/LaunchAgents/` and bootstraps it
 - `uninstall.sh` — bootouts and removes the plist
+- `job-wrapper.sh` — the named sh wrapper the python jobs start (see below)
 
 ## Pre-flight
 
@@ -102,13 +103,15 @@ Environment variables set inside the plist:
 - `PATH=/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin` — so `gh` and `claude` resolve
 - `PYTHONUNBUFFERED=1` — log lines flush immediately
 
-## Why the plists start `/bin/sh` instead of `.venv/bin/python`
+## Why the plists start a named sh wrapper instead of `.venv/bin/python`
 
 macOS launchd pins each agent in `~/Library/LaunchAgents` to the code signature of the program it spawns (`launchctl print gui/$(id -u)/<label>` shows `managed LWCR`). Homebrew's python is ad-hoc signed, so every `brew upgrade python@3.14` gives it a new signature, and the venv python is a symlink to it. The next time each pinned job starts, launchd kills it with SIGKILL before it runs a line: `launchctl list` shows exit -9, and the logs stay empty. launchd then re-pins the job, so the run after that works. This is how the 2026-09-28 Python 3.14.7 upgrade cost Luna's Sep 28 20:10 evening and Sep 29 07:40 morning check-ins.
 
 The pin appears to be set on the jobs launchd loads at login: in November 2026 every pinned job on the Mac Mini had been loaded at the 2026-09-25 boot, and every job bootstrapped after it, as `install.sh` does on each auto-reload, was unpinned. So a job that looks safe today is pinned again after the next reboot.
 
-So every plist here that runs python starts `/bin/sh`, which only changes with macOS updates, and it `exec`s the venv python, so the pin never sees Homebrew's binary. Each run writes a `=== <timestamp> start` line first, so a run that dies before printing still shows up in its log. The daemons that start via `/usr/bin/caffeinate` are already safe for the same reason. `scripts/test_launchd_plists.py` fails if a plist spawns a python directly. The same fix went into `~/Projects/trading-agent` (its README has the full history).
+So every plist here that runs python starts a small `/bin/sh` script, and that script `exec`s the venv python, so the pin never sees Homebrew's binary. Each run writes a `=== <timestamp> start` line first, so a run that dies before printing still shows up in its log. The daemons that start via `/usr/bin/caffeinate` are already safe for the same reason. `scripts/test_launchd_plists.py` fails if a plist spawns a python directly.
+
+The script is `job-wrapper.sh`, and each job starts its own copy, `~/.local/libexec/launchd/nb-<job>` (for example `nb-compile-nightly`). macOS lists a background item in System Settings > General > Login Items & Extensions under the name of the file launchd starts, so plists that started `/bin/sh -c` directly showed up as a long column of identical "sh" switches, which is easy to mistake for junk and turn off. `install.sh` installs a copy for every plist here that names one, before it bootstraps anything, and leaves an identical copy alone. The copies live outside the repo so a pull never changes a file a pinned job starts. Other projects' launchd jobs on the Mac Mini use the same folder. The test fails if a plist starts `/bin/sh` or a wrapper whose name doesn't match its label.
 
 `luna-checkin-morning`, `luna-checkin-evening` and `memory-canary` are not in `install.sh`. After editing one, copy it into `~/Library/LaunchAgents/`, check `launchctl print gui/$(id -u)/<label>` shows `state = not running`, then reload it with `launchctl bootout gui/$(id -u)/<label>` and `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist`.
 
