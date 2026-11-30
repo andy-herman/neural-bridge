@@ -80,10 +80,28 @@ class TestLaunchdPlists(unittest.TestCase):
                     f"'sh'; start {WRAPPER_DIR}/nb-<job> instead",
                 )
                 if program.startswith(WRAPPER_DIR + "/"):
+                    # The last part of the label: com.andyherman.copilot-api
+                    # has no neural-bridge segment and starts nb-copilot-api.
                     self.assertEqual(
                         Path(program).name,
-                        "nb-" + path.stem.removeprefix(LABEL_PREFIX),
+                        "nb-" + path.stem.removeprefix(LABEL_PREFIX).rsplit(".", 1)[-1],
                     )
+
+    def test_no_plist_starts_caffeinate_directly(self):
+        # The always-on daemons run under caffeinate, and Login Items listed
+        # every one of them as an identical "caffeinate" row. On 2026-11-29
+        # those rows were switched off as junk, which stopped the Discord
+        # bot, both Telegram bridges, the loop engineer and copilot-api for a
+        # day. Each starts its named wrapper, which execs caffeinate.
+        for path in self._plists():
+            with path.open("rb") as fh:
+                program = plistlib.load(fh)["ProgramArguments"][0]
+            with self.subTest(plist=path.name):
+                self.assertNotEqual(
+                    Path(program).name, "caffeinate",
+                    f"{path.name} starts caffeinate, which Login Items shows as "
+                    f"'caffeinate'; start {WRAPPER_DIR}/nb-<job> and pass caffeinate to it",
+                )
 
     def test_job_wrapper_execs_its_arguments(self):
         wrapper = LAUNCHD_DIR / "job-wrapper.sh"

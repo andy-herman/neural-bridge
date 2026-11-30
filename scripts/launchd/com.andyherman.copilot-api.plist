@@ -14,6 +14,7 @@
          the token with no interactive re-auth. caffeinate keeps it awake. -->
     <key>ProgramArguments</key>
     <array>
+        <string>/Users/andyherman/.local/libexec/launchd/nb-copilot-api</string>
         <string>/usr/bin/caffeinate</string>
         <string>-s</string>
         <string>-i</string>

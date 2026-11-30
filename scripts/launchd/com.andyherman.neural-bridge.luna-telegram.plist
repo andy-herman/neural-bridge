@@ -23,6 +23,7 @@
 	<string>Background</string>
 	<key>ProgramArguments</key>
 	<array>
+		<string>/Users/andyherman/.local/libexec/launchd/nb-luna-telegram</string>
 		<string>/usr/bin/caffeinate</string>
 		<string>-s</string>
 		<string>-i</string>

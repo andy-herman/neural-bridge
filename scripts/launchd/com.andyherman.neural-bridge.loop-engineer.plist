@@ -14,6 +14,7 @@
          for the process's lifetime so a long claude -p run isn't suspended. -->
     <key>ProgramArguments</key>
     <array>
+        <string>/Users/andyherman/.local/libexec/launchd/nb-loop-engineer</string>
         <string>/usr/bin/caffeinate</string>
         <string>-s</string>
         <string>-i</string>
