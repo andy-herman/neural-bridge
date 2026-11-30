@@ -13,8 +13,13 @@
          older than the day's last line. A quiet day makes no model call.
 
          With no date given it covers yesterday and, at this hour, today. -->
+    <!-- Spawned via its named sh wrapper, never the venv python directly: launchd pins each
+         agent to the code signature of the binary it spawns, and Homebrew's python
+         is ad-hoc signed, so after each `brew upgrade python` launchd SIGKILLs the
+         next run before it runs a line. See README.md. -->
     <key>ProgramArguments</key>
     <array>
+        <string>/Users/andyherman/.local/libexec/launchd/nb-council-notes</string>
         <string>/Users/andyherman/Development/neural-bridge/.venv/bin/python</string>
         <string>-m</string>
         <string>scripts.telegram_bot.council_notes</string>

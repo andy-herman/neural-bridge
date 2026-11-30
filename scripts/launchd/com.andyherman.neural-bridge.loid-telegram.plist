@@ -10,6 +10,7 @@
          (caffeinate + python) is the healthy state. -->
     <key>ProgramArguments</key>
     <array>
+        <string>/Users/andyherman/.local/libexec/launchd/nb-loid-telegram</string>
         <string>/usr/bin/caffeinate</string>
         <string>-s</string>
         <string>-i</string>

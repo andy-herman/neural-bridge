@@ -17,8 +17,14 @@
 	<string>com.andyherman.neural-bridge.luna-checkin-morning</string>
 	<key>ProcessType</key>
 	<string>Background</string>
+	<!-- Spawned via its named sh wrapper, never the venv python directly: launchd pins each
+	     agent to the code signature of the binary it spawns, Homebrew's python
+	     is ad-hoc signed, so the 2026-09-28 python 3.14.7 upgrade made launchd
+	     SIGKILL the next check-in (Sep 29 07:40) before it ran a line.
+	     See scripts/launchd/README.md. -->
 	<key>ProgramArguments</key>
 	<array>
+		<string>/Users/andyherman/.local/libexec/launchd/nb-luna-checkin-morning</string>
 		<string>/Users/andyherman/Development/neural-bridge/.venv/bin/python</string>
 		<string>-m</string>
 		<string>scripts.telegram_bot.luna_checkin</string>

@@ -19,8 +19,13 @@
          18:00 PT can read the refreshed profile if it needs to.
          Append-only by design; the script never overwrites existing
          profile content. -->
+    <!-- Spawned via its named sh wrapper, never the venv python directly: launchd pins each
+         agent to the code signature of the binary it spawns, and Homebrew's python
+         is ad-hoc signed, so after each `brew upgrade python` launchd SIGKILLs the
+         next run before it runs a line. See README.md. -->
     <key>ProgramArguments</key>
     <array>
+        <string>/Users/andyherman/.local/libexec/launchd/nb-echo-synthesis</string>
         <string>/Users/andyherman/Development/neural-bridge/.venv/bin/python</string>
         <string>/Users/andyherman/Development/neural-bridge/scripts/echo/synthesize_profile.py</string>
         <string>--no-dry-run</string>
@@ -52,6 +57,8 @@
     <dict>
         <key>PATH</key>
         <string>/Users/andyherman/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <key>PYTHONUNBUFFERED</key>
+        <string>1</string>
     </dict>
 </dict>
 </plist>

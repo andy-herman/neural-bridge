@@ -15,6 +15,7 @@
          long idle periods. -->
     <key>ProgramArguments</key>
     <array>
+        <string>/Users/andyherman/.local/libexec/launchd/nb-discord-bot</string>
         <string>/usr/bin/caffeinate</string>
         <string>-s</string>
         <string>-i</string>
