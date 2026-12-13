@@ -161,24 +161,40 @@ def api_key(env: Mapping[str, str] | None = None) -> str | None:
     return None
 
 
+class MissingApiKey(RuntimeError):
+    """The API route was chosen and no key could be read."""
+
+
 def route(env: Mapping[str, str] | None = None) -> str:
-    """ROUTE_API or ROUTE_PROXY. NB_MODEL_ROUTE picks one explicitly;
-    otherwise the API route whenever a key is configured."""
+    """ROUTE_API or ROUTE_PROXY. NB_MODEL_ROUTE=proxy picks the proxy;
+    everything else is the API route.
+
+    Until 2026-12-12 a missing or unreadable key file quietly chose the proxy
+    instead. The fleet left the proxy in October and it now rejects Claude
+    models, so the fallback turned a key-file slip into every call failing
+    with a misleading proxy error (26 flushes on 2026-11-03). Now that case fails as a missing key, and says so
+    (api_env)."""
     choice = _setting("NB_MODEL_ROUTE", env).lower()
-    if choice in (ROUTE_API, ROUTE_PROXY):
-        return choice
-    return ROUTE_API if api_key(env) else ROUTE_PROXY
+    return ROUTE_PROXY if choice == ROUTE_PROXY else ROUTE_API
 
 
 def api_env(env: Mapping[str, str]) -> dict[str, str]:
     """A copy of `env` that reaches the Anthropic API on the configured key.
 
-    Raises RuntimeError when no key is configured, rather than letting Claude
-    Code fall back to the Max login."""
+    Raises MissingApiKey when no key can be read, rather than letting Claude
+    Code fall back to the Max login, and raises an alert in the review queue
+    so the failure reaches Andy's phone (claude_usage.alert)."""
     key = api_key(env)
     if not key:
-        raise RuntimeError("no Anthropic API key: set NB_ANTHROPIC_API_KEY or create "
-                           f"{DEFAULT_API_KEY_FILE}")
+        message = ("no Anthropic API key: set NB_ANTHROPIC_API_KEY or create "
+                   f"{DEFAULT_API_KEY_FILE}")
+        try:
+            import claude_usage
+            claude_usage.alert("api_key_missing", "Fleet has no readable Anthropic API key",
+                               message)
+        except Exception:
+            pass
+        raise MissingApiKey(message)
     out = {k: v for k, v in direct_env(env).items() if k not in HOST_AUTH_VARS}
     out["ANTHROPIC_API_KEY"] = key
     return out
@@ -242,6 +258,21 @@ BENIGN_STDERR = (
 )
 
 ERROR_SNIPPET_LIMIT = 300
+
+# The account cannot pay for the call: a spend limit Andy set in the Console
+# (400 "You have reached your specified API usage limits"), the usage tier's
+# cap (429 enforced_spend_limit_reached), or an empty credit balance. Retrying
+# or falling back to another Anthropic model on the same account fails the same
+# way, so these stop the call and raise an alert (claude_usage.record). Seen
+# 2026-11-25, when another project on the key used up the shared limit.
+HARD_STOP = ("reached your specified api usage limits", "enforced_spend_limit_reached",
+             "credit balance is too low")
+
+
+def hard_stop(err: str | None) -> bool:
+    low = (err or "").lower()
+    return any(marker in low for marker in HARD_STOP)
+
 
 # A resumed session that cannot continue: Claude Code pruned its file ("No
 # conversation found with session ID", on stderr), or the conversation grew

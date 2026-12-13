@@ -450,7 +450,7 @@ class TestMainWithMockedSubprocess(unittest.TestCase):
     def test_subprocess_env_takes_the_api_route_when_a_key_is_configured(self):
         inherited = {"ANTHROPIC_BASE_URL": "https://desktop.invalid",
                      "ANTHROPIC_API_KEY": "sk-ant-inherited", "ANTHROPIC_TOKEN": "t",
-                     "NB_ANTHROPIC_API_KEY": "sk-ant-test-env"}
+                     "NB_ANTHROPIC_API_KEY": "sk-ant-test-env", "NB_MODEL_ROUTE": ""}
         with patch.dict(os.environ, inherited, clear=False):
             env = flush._subprocess_env_for_claude()
         self.assertEqual(env["ANTHROPIC_API_KEY"], "sk-ant-test-env")

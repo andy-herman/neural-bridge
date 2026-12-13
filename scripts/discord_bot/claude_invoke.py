@@ -268,7 +268,12 @@ def call_claude_sync(
         else:
             args.extend(["--session-id", session_id])
     # Attribution is deliberately separate from NB_AGENT_ID and tool policy.
-    env = {**_subprocess_env(agent_id=agent_id), **({} if flush else {"NB_SKIP_FLUSH": "1"})}
+    try:
+        env = {**_subprocess_env(agent_id=agent_id), **({} if flush else {"NB_SKIP_FLUSH": "1"})}
+    except claude_env.MissingApiKey as exc:
+        # The alert is already raised (claude_env.api_env); the caller posts
+        # this as its error instead of going silent.
+        return False, "", f"no_api_key: {exc}"
     usage = {"job": job or f"other:{telemetry_agent_id or agent_id or 'unknown'}",
              "agent": telemetry_agent_id or agent_id, "route": claude_usage.route_of(env),
              "model": args[args.index("--model") + 1], "max_budget_usd": max_budget_usd,

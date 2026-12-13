@@ -291,7 +291,7 @@ class TestCallClaude(unittest.TestCase):
         # Since 2026-10-16 the fleet runs on the Anthropic API whenever a key
         # is configured: the key is set, and no base URL survives to move it.
         import os as _os
-        with patch.dict(_os.environ, {"NB_ANTHROPIC_API_KEY": "sk-ant-test-env",
+        with patch.dict(_os.environ, {"NB_ANTHROPIC_API_KEY": "sk-ant-test-env", "NB_MODEL_ROUTE": "",
                                       "ANTHROPIC_BASE_URL": "http://localhost:4141"}, clear=False):
             _os.environ.pop("NB_CLAUDE_DIRECT", None)
             env = claude_invoke._subprocess_env()

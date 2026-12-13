@@ -165,6 +165,47 @@ class TestResumedSessions(unittest.TestCase):
         self.assertAlmostEqual(nov[0]["cost_usd"], 0.06, places=6)
 
 
+class TestHardStops(unittest.TestCase):
+    """A spend limit or empty credit raises an alert on Andy's phone (via the
+    review queue), and the next call the API accepts clears it."""
+
+    LIMIT = ("exit_1:API Error: 400 You have reached your specified API usage limits. "
+             "You will regain access on 2026-12-01 at 00:00 UTC.")
+
+    def queue(self):
+        from scripts.review_queue import store as st
+        return st, st.Store()
+
+    def live_alerts(self):
+        st, store = self.queue()
+        return [i for i in store.items(states=st.WAITING) if i.source == cu.ALERT_SOURCE]
+
+    def test_a_spend_limit_alerts_and_success_clears_it(self):
+        failed = cu.CallResult(False, "", self.LIMIT, {"type": "result", "is_error": True})
+        cu.record(job="luna_checkin", agent="", route="api", model="m", result=failed, seconds=1)
+        [item] = self.live_alerts()
+        self.assertEqual(item.key, "spend_limit")
+        self.assertIn("spend limit", item.title)
+        cu.record(job="luna_checkin", agent="", route="api", model="m", seconds=1,
+                  result=cu.CallResult(True, "ok", "", {"type": "result"}))
+        self.assertEqual(self.live_alerts(), [])
+
+    def test_ordinary_failures_and_other_routes_raise_nothing(self):
+        cu.record(job="flush", agent="luna", route="api", model="m", seconds=1,
+                  result=cu.CallResult(False, "", "exit_1:API Error: 529 Overloaded", {}))
+        cu.record(job="loop_engineer", agent="", route="login", model="m", seconds=1,
+                  result=cu.CallResult(False, "", self.LIMIT, {}))
+        self.assertEqual(self.live_alerts(), [])
+
+    def test_a_missing_key_is_an_error_reply_not_a_crash(self):
+        from scripts.discord_bot import claude_invoke
+        with mock.patch.dict("os.environ", {"NB_MODEL_ROUTE": ""}):
+            ok, text, err = claude_invoke.call_claude_sync("hi", job="agent_turn", agent_id="loid")
+        self.assertFalse(ok)
+        self.assertTrue(err.startswith("no_api_key:"), err)
+        self.assertEqual([i.key for i in self.live_alerts()], ["api_key_missing"])
+
+
 class TestRoute(unittest.TestCase):
     def test_routes(self):
         self.assertEqual(cu.route_of({"ANTHROPIC_API_KEY": "sk-ant-x"}), "api")
