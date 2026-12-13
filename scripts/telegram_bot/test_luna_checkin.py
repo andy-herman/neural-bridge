@@ -204,13 +204,13 @@ class TestGenerate(unittest.TestCase):
             self.assertEqual(ci.generate("p"), (True, "hi", ""))
         self.assertEqual(calls[0]["model"], ci.model_for("luna"))
 
-    def test_claude_5_failure_retries_once_on_the_default(self):
+    def test_claude_5_failure_is_not_retried(self):
         from unittest.mock import patch
-        calls, fake = self._calls([(False, "", "exit_1:API Error: 400 prefill"), (True, "hi", "")])
+        calls, fake = self._calls([(False, "", "exit_1:API Error: 400 bad")])
         with patch.object(ci, "model_for", return_value="claude-opus-5"), \
                 patch("scripts.discord_bot.claude_invoke.call_claude_sync", side_effect=fake):
-            self.assertEqual(ci.generate("p"), (True, "hi", ""))
-        self.assertEqual([c["model"] for c in calls], ["claude-opus-5", ci.DEFAULT_MODEL])
+            self.assertFalse(ci.generate("p")[0])
+        self.assertEqual([c["model"] for c in calls], ["claude-opus-5"])
 
     def test_timeout_is_not_retried(self):
         from unittest.mock import patch

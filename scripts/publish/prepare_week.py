@@ -262,9 +262,9 @@ def generate_linkedin_variant(candidate: Candidate, *, dry_run: bool) -> tuple[b
     if dry_run:
         return True, f"<dry-run: would call claude with prompt of {len(prompt)} chars>"
     # The LinkedIn variant is the content agent's work, so it runs on the
-    # content agent's model (Sonnet 5 since 2026-09-30), falling back once to
-    # the fleet default if that fails: a Sunday prep that writes nothing is
-    # the failure this has to avoid.
+    # content agent's model (Sonnet 5 since 2026-09-30). The old retry on the
+    # fleet default covered only the Copilot proxy route; on the API route a
+    # failure is reported with the model it happened on.
     ok, stdout, err, model = call_claude_sync_with_fallback(
         prompt, model_for("content") or DEFAULT_MODEL, timeout=CLAUDE_TIMEOUT, flush=False, no_tools=True, job="publish_prep")
     if not ok:

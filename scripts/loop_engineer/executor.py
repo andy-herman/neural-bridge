@@ -99,7 +99,7 @@ def _invoke(
     if resume_session:
         args.extend(["--resume", resume_session])
 
-    env = {**_subprocess_env(route_via_proxy=False), "NB_SKIP_FLUSH": "1"}
+    env = {**_subprocess_env(fleet_route=False), "NB_SKIP_FLUSH": "1"}
     usage = {"job": "loop_engineer", "agent": "loop-engineer", "route": claude_usage.route_of(env),
              "model": cfg.model, "max_turns": max_turns}
     started = time.monotonic()
@@ -113,10 +113,8 @@ def _invoke(
             stdin=sp.DEVNULL,
             # Sets NB_NO_DISCORD=1 so the SessionEnd flush hook doesn't post the
             # loop's internal sessions to Discord, and strips the webhook from
-            # the child env. Deliberately NOT routed through the copilot-api
-            # proxy: this path uses dashed Anthropic model ids, and an
-            # unattended run that opens PRs should not depend on an optional
-            # local proxy being up.
+            # the child env. Deliberately NOT on the fleet's API route: an
+            # unattended run that opens PRs stays on the Max login.
             # NB_SKIP_FLUSH: the loop runs on the Max login, but its session's
             # flush would bill the API key, for a log nothing reads.
             env=env,

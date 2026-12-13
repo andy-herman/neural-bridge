@@ -279,51 +279,51 @@ class TestCallClaude(unittest.TestCase):
             claude_invoke.call_claude_sync("prompt", "model", 30)
         self.assertEqual(captured["env"].get("NB_SKIP_WIKI_RECALL"), "1")
 
-    def test_subprocess_env_routes_fleet_through_proxy_by_default(self):
-        # Conversational agents run on the copilot-api proxy (dotted model ids).
+    def test_subprocess_env_without_a_key_refuses(self):
+        # There is no fallback route: with no key configured the fleet call
+        # fails loudly instead of billing somewhere unintended.
         import os as _os
         with patch.dict(_os.environ, {}, clear=False):
             _os.environ.pop("NB_CLAUDE_DIRECT", None)
-            env = claude_invoke._subprocess_env()
-        self.assertIn("ANTHROPIC_BASE_URL", env)
+            _os.environ.pop("NB_ANTHROPIC_API_KEY", None)
+            with self.assertRaises(RuntimeError):
+                claude_invoke._subprocess_env()
 
     def test_subprocess_env_takes_the_api_route_when_a_key_is_configured(self):
         # Since 2026-10-16 the fleet runs on the Anthropic API whenever a key
         # is configured: the key is set, and no base URL survives to move it.
         import os as _os
         with patch.dict(_os.environ, {"NB_ANTHROPIC_API_KEY": "sk-ant-test-env",
-                                      "ANTHROPIC_BASE_URL": "http://localhost:4141"}, clear=False):
+                                      "ANTHROPIC_BASE_URL": "https://inherited.invalid"}, clear=False):
             _os.environ.pop("NB_CLAUDE_DIRECT", None)
             env = claude_invoke._subprocess_env()
         self.assertEqual(env["ANTHROPIC_API_KEY"], "sk-ant-test-env")
         self.assertNotIn("ANTHROPIC_BASE_URL", env)
 
-    def test_subprocess_env_can_opt_out_of_proxy(self):
-        # The loop engineer opts out: it uses dashed Anthropic model ids, and an
-        # unattended run that opens PRs must not depend on a local proxy being
-        # up. It still gets the NB_NO_DISCORD suppression.
-        env = claude_invoke._subprocess_env(route_via_proxy=False)
+    def test_subprocess_env_can_opt_out_of_the_fleet_route(self):
+        # The loop engineer opts out: an unattended run that opens PRs stays on
+        # the Max login. It still gets the NB_NO_DISCORD suppression.
+        env = claude_invoke._subprocess_env(fleet_route=False)
         self.assertNotIn("ANTHROPIC_BASE_URL", env)
         self.assertEqual(env.get("NB_NO_DISCORD"), "1")
 
-    def test_proxy_route_uses_the_placeholder_key_not_an_inherited_one(self):
-        # setdefault used to let ~/.hermes/.env's real key win over the
-        # placeholder and ride along to the proxy on every turn.
+    def test_fleet_route_uses_the_fleet_key_not_an_inherited_one(self):
+        # An inherited key (e.g. ~/.hermes/.env's) must never ride along.
         import os as _os
         with patch.dict(_os.environ, {"ANTHROPIC_API_KEY": "sk-ant-real", "ANTHROPIC_TOKEN": "t"}, clear=False):
             _os.environ.pop("NB_CLAUDE_DIRECT", None)
             env = claude_invoke._subprocess_env()
-        self.assertEqual(env["ANTHROPIC_API_KEY"], "copilot-proxy")
+        self.assertEqual(env["ANTHROPIC_API_KEY"], "sk-ant-test-conftest-fake")
         self.assertNotIn("ANTHROPIC_TOKEN", env)
 
     def test_direct_route_strips_inherited_keys_too(self):
-        # Opting out of the proxy means the Claude Code login. An inherited API
+        # Opting out of the fleet route means the Claude Code login. An inherited API
         # key overrides that login, which is how direct calls under .env failed
         # with "Credit balance is too low".
         import os as _os
         with patch.dict(_os.environ, {"ANTHROPIC_API_KEY": "sk-ant-no-credit",
                                       "ANTHROPIC_BASE_URL": "http://x"}, clear=False):
-            env = claude_invoke._subprocess_env(route_via_proxy=False)
+            env = claude_invoke._subprocess_env(fleet_route=False)
         self.assertNotIn("ANTHROPIC_API_KEY", env)
         self.assertNotIn("ANTHROPIC_BASE_URL", env)
 
@@ -414,9 +414,9 @@ class TestCallClaude(unittest.TestCase):
 
 
 class TestCallWithFallback(unittest.TestCase):
-    """Scheduled jobs (Luna's check-ins, the Sunday publish prep) run on a
-    Claude 5 model through the model gateway and must not come back empty
-    when that fails."""
+    """Scheduled jobs (Luna's check-ins, the Sunday publish prep) call this.
+    The Claude 5 retry existed only for the Copilot proxy route, so on the
+    API route a failure is returned as is, on the model that was asked for."""
 
     def _run(self, results, model="claude-sonnet-5"):
         calls, logged = [], []
@@ -435,11 +435,11 @@ class TestCallWithFallback(unittest.TestCase):
         self.assertEqual(len(calls), 1)
         self.assertEqual(calls[0]["timeout"], 30)
 
-    def test_claude_5_failure_retries_once_on_the_default(self):
-        out, calls, logged = self._run([(False, "", "exit_1:API Error: 400 prefill"), (True, "draft", "")])
-        self.assertEqual(out, (True, "draft", "", claude_invoke.DEFAULT_MODEL))
-        self.assertEqual([c["model"] for c in calls], ["claude-sonnet-5", claude_invoke.DEFAULT_MODEL])
-        self.assertIn("retrying on", logged[0])
+    def test_claude_5_failure_is_not_retried(self):
+        out, calls, logged = self._run([(False, "", "exit_1:API Error: 400 bad")])
+        self.assertEqual(out, (False, "", "exit_1:API Error: 400 bad", "claude-sonnet-5"))
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(logged, [])
 
     def test_timeout_is_not_retried(self):
         out, calls, _ = self._run([(False, "", "timeout")])

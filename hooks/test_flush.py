@@ -457,28 +457,23 @@ class TestMainWithMockedSubprocess(unittest.TestCase):
         self.assertNotIn("ANTHROPIC_BASE_URL", env)
         self.assertNotIn("ANTHROPIC_TOKEN", env)
 
-    def test_subprocess_env_pins_the_proxy_whatever_it_inherits(self):
-        # flush inherits the ended session's environment: the proxy inside an
-        # agent turn, the desktop app's URL inside a desktop session, a
-        # credit-less key under ~/.hermes/.env. It must land on the proxy.
+    def test_subprocess_env_pins_the_api_key_whatever_it_inherits(self):
+        # flush inherits the ended session's environment: the desktop app's URL
+        # inside a desktop session, a credit-less key under ~/.hermes/.env. It
+        # must land on the fleet's API key (the conftest's fake one here).
         inherited = {"ANTHROPIC_BASE_URL": "https://desktop.invalid",
                      "ANTHROPIC_API_KEY": "sk-ant-no-credit", "ANTHROPIC_TOKEN": "t",
                      "ANTHROPIC_AUTH_TOKEN": "t", "NB_AGENT_ID": "research"}
-        import claude_env
-        # Hermetic: the real model gateway may be running on this machine.
-        with patch.dict(os.environ, inherited, clear=False), \
-                patch.object(claude_env, "gateway_up", return_value=False):
-            os.environ.pop("NB_COPILOT_API_BASE", None)
+        with patch.dict(os.environ, inherited, clear=False):
             env = flush._subprocess_env_for_claude()
-        self.assertEqual(env["ANTHROPIC_BASE_URL"], "http://localhost:4141")
-        self.assertEqual(env["ANTHROPIC_API_KEY"], "copilot-proxy")
+        self.assertNotIn("ANTHROPIC_BASE_URL", env)
+        self.assertEqual(env["ANTHROPIC_API_KEY"], "sk-ant-test-conftest-fake")
         self.assertNotIn("ANTHROPIC_TOKEN", env)
         self.assertEqual(env.get("NB_AGENT_ID"), "research")
 
-    def test_default_model_is_one_the_proxy_serves(self):
-        # Until 2026-09-25 this was claude-sonnet-5, which the proxy rejects.
+    def test_default_model_is_an_api_id(self):
         import claude_env
-        self.assertTrue(claude_env.proxy_supports(flush.DEFAULT_MODEL), flush.DEFAULT_MODEL)
+        self.assertEqual(claude_env.route_model(flush.DEFAULT_MODEL), flush.DEFAULT_MODEL)
 
     def test_subprocess_env_stops_flush_from_flushing_itself(self):
         # The extraction call is a claude -p session; SessionEnd fires for it

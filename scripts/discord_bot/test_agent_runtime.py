@@ -235,28 +235,18 @@ class TestRunAgentTurn(_Harness, unittest.TestCase):
                                             model="claude-opus-4.8")))
         self.assertEqual(self.calls[0]["model"], "claude-opus-4.8")
 
-    def test_claude_5_failure_falls_back_on_the_same_session(self):
-        # A resumed session carries across models (verified live 2026-09-30),
-        # so the fallback keeps the conversation instead of resetting it.
-        stack, store = self._patched(call_results=[(False, "", "exit_1:API Error: 400 prefill"),
-                                                   (True, "answer", "")], model="claude-opus-5")
+    def test_claude_5_failure_does_not_fall_back(self):
+        # The model fallback existed only for the Copilot proxy route, where
+        # Claude 5 answered only through the model gateway. On the API route a
+        # failed turn is reported on the model that was asked for.
+        stack, store = self._patched(call_results=[(False, "", "exit_1:API Error: 400 bad")],
+                                     model="claude-opus-5")
         with stack:
             res = _run(run_agent_turn(TurnRequest(agent_id="luna", conversation_key=1, message_content="hi")))
-        self.assertTrue(res.ok)
-        self.assertTrue(res.model_fallback)
-        self.assertEqual([c["model"] for c in self.calls], ["claude-opus-5", agent_runtime.DEFAULT_MODEL])
-        self.assertEqual([c["resume"] for c in self.calls], [True, True])
-        self.assertEqual(self.calls[0]["session_id"], self.calls[1]["session_id"])
+        self.assertFalse(res.ok)
+        self.assertFalse(res.model_fallback)
+        self.assertEqual([c["model"] for c in self.calls], ["claude-opus-5"])
         store.reset.assert_not_called()
-
-    def test_new_session_fallback_uses_a_fresh_id(self):
-        stack, store = self._patched(call_results=[(False, "", "exit_1:boom"), (True, "answer", "")],
-                                     is_new=True, model="claude-opus-5")
-        with stack:
-            res = _run(run_agent_turn(TurnRequest(agent_id="luna", conversation_key=1, message_content="hi")))
-        self.assertTrue(res.ok)
-        self.assertEqual(self.calls[1]["session_id"], "fresh-session-id")
-        self.assertFalse(self.calls[1]["resume"])
 
     def test_timeout_does_not_fall_back(self):
         stack, _ = self._patched(call_results=[(False, "", "timeout")], is_new=True, model="claude-opus-5")

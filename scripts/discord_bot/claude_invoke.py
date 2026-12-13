@@ -30,11 +30,11 @@ if _HOOKS_DIR not in sys.path:
 import claude_env  # noqa: E402
 import claude_usage  # noqa: E402
 
-DEFAULT_MODEL = "claude-opus-4-8"  # API id; claude_env.route_model() dots it for the proxy route
+DEFAULT_MODEL = "claude-opus-4-8"  # API id (dashed form)
 DEFAULT_TIMEOUT = 480  # raised from 300 — content-adjacent tasks (drafts, summaries, briefs) routinely run 4-7 min
 
 
-def _subprocess_env(route_via_proxy: bool = True, agent_id: str | None = None) -> dict[str, str]:
+def _subprocess_env(fleet_route: bool = True, agent_id: str | None = None) -> dict[str, str]:
     """Environment for bot-spawned `claude -p` subprocesses.
 
     Sets NB_NO_DISCORD=1 so the SessionEnd hook's flush.py doesn't
@@ -69,16 +69,14 @@ def _subprocess_env(route_via_proxy: bool = True, agent_id: str | None = None) -
     if agent_id:
         env["NB_AGENT_ID"] = agent_id
     # Route `claude -p` on the fleet route (claude_env.fleet_env) so the fleet
-    # never spends Claude Max weekly limits. Since 2026-10-16 that is the
-    # Anthropic API on Andy's own key whenever the key file exists; before,
-    # it was the model gateway and the copilot-api proxy behind it, still
-    # reachable with NB_MODEL_ROUTE=proxy. To use the Max login instead, set
-    # NB_CLAUDE_DIRECT=1.
+    # never spends Claude Max weekly limits: the Anthropic API on Andy's own
+    # key. With no key configured fleet_env raises; there is no other route.
+    # To use the Max login instead, set NB_CLAUDE_DIRECT=1.
     #
-    # `route_via_proxy=False` opts a caller out entirely: the loop engineer uses
+    # `fleet_route=False` opts a caller out entirely: the loop engineer uses
     # it so an unattended coding run stays on the Max login. Everything
     # conversational keeps the default.
-    if route_via_proxy and not os.environ.get("NB_CLAUDE_DIRECT"):
+    if fleet_route and not os.environ.get("NB_CLAUDE_DIRECT"):
         # fleet_env forces the route: an ambient ANTHROPIC_BASE_URL or API key
         # (e.g. one ~/.hermes/.env loaded) can't silently move the call.
         env = claude_env.fleet_env(env)
@@ -159,8 +157,7 @@ def start_public_research(
         "NB_NO_DISCORD": "1",
         "NB_SKIP_WIKI_RECALL": "1",
     }
-    # Only the route's own variables cross over: the key on the API route, the
-    # base URL and placeholder key on the proxy route.
+    # Only the route's own variables cross over: the key on the API route.
     env.update({k: routed[k] for k in claude_env.ROUTING_VARS if k in routed})
     args = [
         executable, "-p", "--output-format", "json", "--model", claude_env.route_model(model),
@@ -296,8 +293,8 @@ def call_claude_sync(
                 span.outcome = "cancelled"
             # What the agent posts to Discord as "I hit an error": the API
             # error, a turn or spend cap, or stderr (claude_usage.run_result).
-            # Until 2026-09-30 it was stderr[:200], which on the proxy route
-            # is the connectors warning and the first word of what mattered.
+            # Until 2026-09-30 it was stderr[:200], which was often the
+            # connectors warning and the first word of what mattered.
             return False, parsed.text, parsed.error
         span.outcome = "succeeded"
         return True, parsed.text, ""
@@ -310,27 +307,16 @@ def call_claude_sync_with_fallback(
     log=None,
     **kwargs,
 ) -> tuple[bool, str, str, str]:
-    """call_claude_sync on `model`, retried once on DEFAULT_MODEL when a
-    Claude 5 call fails for any reason but a timeout. Returns (ok, stdout,
-    error_reason, model_used).
+    """call_claude_sync on `model`. Returns (ok, stdout, error_reason,
+    model_used).
 
-    On the proxy route Claude 5 answers only through the model gateway
-    (scripts/model_gateway.py), so this keeps a gateway outage from costing a
-    scheduled job its output. On the API route proxy_supports() is always
-    true and there is no retry.
-    For stateless calls only: agent turns carry a session, and their fallback
-    (agent_runtime) has to decide what happens to it.
+    This used to retry a failed Claude 5 call on DEFAULT_MODEL, because on the
+    Copilot proxy route Claude 5 answered only through the model gateway. On
+    the API route (the only route since 2026-12-12) every model answers, so
+    there is no retry; the four-value shape and `log` stay for the callers.
     """
     ok, stdout, err = call_claude_sync(prompt, model=model, **kwargs)
-    if ok or claude_env.proxy_supports(model) or err == "timeout":
-        return ok, stdout, err, model
-    message = f"claude call on {model} failed ({err[:120]}); retrying on {DEFAULT_MODEL}"
-    if log is not None:
-        log(message)
-    else:
-        print(message, file=sys.stderr)
-    ok, stdout, err = call_claude_sync(prompt, model=DEFAULT_MODEL, **kwargs)
-    return ok, stdout, err, DEFAULT_MODEL
+    return ok, stdout, err, model
 
 
 async def call_claude(
