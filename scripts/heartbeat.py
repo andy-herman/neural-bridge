@@ -49,17 +49,16 @@ CONFIG = Path(os.environ.get("NB_HEALTHCHECKS_CONFIG") or
 CHECKS = ("fleet", "daily")
 PING_PREFIX = "https://hc-ping.com/"
 
-# The jobs that must always run. Yor's gateway, Helios's Discord bot and
-# copilot-api (Moonbase) are watched too: they went down with the rest.
+# The jobs that must always run. Yor's gateway and Helios's Discord bot are
+# watched too: they went down with the rest. copilot-api and the model gateway
+# are not: #228 retired the proxy route they served.
 ALWAYS_ON = (
     "com.andyherman.neural-bridge.discord-bot",
     "com.andyherman.neural-bridge.luna-telegram",
     "com.andyherman.neural-bridge.loid-telegram",
     "com.andyherman.neural-bridge.council-telegram",
-    "com.andyherman.neural-bridge.model-gateway",
     "ai.hermes.gateway",
     "com.andyherman.trading-agent.discord",
-    "com.andyherman.copilot-api",
 )
 
 USAGE_DIR = Path.home() / "Library" / "Application Support" / "neural-bridge" / "usage"
