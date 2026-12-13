@@ -66,6 +66,7 @@ sys.path.insert(0, str(REPO_ROOT))
 from scripts.discord_bot import agent_telemetry, honcho_client
 from scripts.discord_bot.agent_runtime import TurnRequest, run_agent_turn
 from scripts.discord_bot.keychain import get_token
+from scripts.telegram_bot import resilience  # noqa: E402
 from scripts.telegram_bot import history_store  # noqa: E402
 from scripts.env_file import load_default_env  # noqa: E402
 
@@ -222,7 +223,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     msg = (
         "I am here. Tell me the situation. Start with the facts."
     )
-    await update.message.reply_text(msg)
+    await resilience.reply(update.message, msg)
 
 
 async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -260,7 +261,7 @@ async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         await tg_file.download_to_drive(tmp_path)
     except Exception as exc:
         log(f"VOICE download failed: {exc}")
-        await message.reply_text(f"_(I could not download the voice file: `{exc}`)_")
+        await resilience.reply(message, f"_(I could not download the voice file: `{exc}`)_")
         return
 
     # Transcribe via faster-whisper
@@ -268,7 +269,7 @@ async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         text = await _transcribe_voice(tmp_path)
     except Exception as exc:
         log(f"VOICE transcription failed: {exc}")
-        await message.reply_text(f"_(Transcription failed: `{exc}`)_")
+        await resilience.reply(message, f"_(Transcription failed: `{exc}`)_")
         return
     finally:
         try:
@@ -278,12 +279,12 @@ async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
 
     if not text:
         log(f"VOICE empty transcript: chat={chat_id}")
-        await message.reply_text("_(I could not make out the audio. Could you try again?)_")
+        await resilience.reply(message, "_(I could not make out the audio. Could you try again?)_")
         return
 
     log(f"VOICE transcribed: chat={chat_id} chars={len(text)}")
     # Show Andy what was heard so he can correct if needed
-    await message.reply_text(f"_(heard: {text})_")
+    await resilience.reply(message, f"_(heard: {text})_")
 
     await _process_message(message, context, text=text, kind="voice")
 
@@ -321,23 +322,23 @@ async def _process_message(
 
     if result.setup_error:
         log(result.setup_error)
-        await message.reply_text("_(internal: mention prompt missing)_")
+        await resilience.reply(message, "_(internal: mention prompt missing)_")
         return
     if not result.ok:
-        await message.reply_text(f"_(I hit an error: `{result.error_reason[:200]}`. Try again.)_")
+        await resilience.reply(message, f"_(I hit an error: `{result.error_reason[:200]}`. Try again.)_")
         return
 
     response = _strip_structured_blocks(result.response)
 
     if not response:
         log(f"MSG empty response: chat={chat_id}")
-        await message.reply_text("_(Nothing useful to add. Rephrase?)_")
+        await resilience.reply(message, "_(Nothing useful to add. Rephrase?)_")
         return
 
     chunks = _chunk_for_telegram(response)
     for i, chunk in enumerate(chunks):
         prefix = f"_(part {i + 1}/{len(chunks)})_\n" if len(chunks) > 1 else ""
-        await message.reply_text(prefix + chunk)
+        await resilience.reply(message, prefix + chunk)
 
     _push_history(chat_id, "Andy", text)
     _push_history(chat_id, "Loid", response)
@@ -422,7 +423,9 @@ def main() -> None:
         app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
         app.add_handler(MessageHandler(filters.VOICE, handle_voice))
 
-        app.run_polling(drop_pending_updates=True)
+        resilience.configure(log)
+        app.add_error_handler(resilience.on_error)
+        app.run_polling(**resilience.POLLING)
 
 
 if __name__ == "__main__":

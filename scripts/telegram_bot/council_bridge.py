@@ -107,6 +107,7 @@ sys.path.insert(0, str(REPO_ROOT))
 from scripts.discord_bot import agent_telemetry, honcho_client
 from scripts.discord_bot.claude_invoke import DEFAULT_MODEL, call_claude, wrap_untrusted
 from scripts.discord_bot.keychain import get_token
+from scripts.telegram_bot import resilience  # noqa: E402
 from scripts.discord_bot.agent_runtime import TurnRequest, run_agent_turn
 from scripts.env_file import load_default_env  # noqa: E402
 from scripts.telegram_bot import council_files, council_notes  # noqa: E402
@@ -688,7 +689,7 @@ async def _post_advisor_reply(
     prefix = ADVISORS[agent_id]["prefix"]
     for i, chunk in enumerate(_chunk_for_telegram(resp)):
         n = f" (part {i + 1})" if i else ""
-        await message.reply_text(f"{prefix}{n}\n\n{chunk}")
+        await resilience.reply(message, f"{prefix}{n}\n\n{chunk}")
     _log_room(message.chat_id, ADVISORS[agent_id]["label"], resp, mode,
               discussion=discussion, part=part)
 
@@ -809,7 +810,7 @@ async def _discussion_turn(
 
     if not ok:
         log(f"DISCUSS turn chat={chat_id} n={turn} agent={speaker} failed dur={dur:.1f}s: {resp[:120]}")
-        await message.reply_text(f"_({label} hit an error and stayed quiet.)_")
+        await resilience.reply(message, f"_({label} hit an error and stayed quiet.)_")
         return "failed", ""
 
     text, done = _split_done(resp)
@@ -900,7 +901,7 @@ async def _run_discussion(bot, message: Message, disc: _Discussion) -> None:
         log(f"DISCUSS end chat={chat_id} reason={reason!r} turns={disc.turns}")
         noun = "turn" if disc.turns == 1 else "turns"
         try:
-            await message.reply_text(f"Discussion ended: {reason} ({disc.turns} {noun}).")
+            await resilience.reply(message, f"Discussion ended: {reason} ({disc.turns} {noun}).")
         except Exception as exc:
             log(f"DISCUSS status post failed chat={chat_id}: {exc!r}")
         await _render_notes(disc.started)
@@ -916,7 +917,7 @@ async def _run_discussion(bot, message: Message, disc: _Discussion) -> None:
 async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if not _is_authorized(update):
         return
-    await update.message.reply_text(
+    await resilience.reply(update.message, 
         "The room is open. Andy, Yor, Loid and Luna. Say what is on your mind; whoever it is for "
         "will answer. Tag @luna for your calendar, inbox and commitments.\n\n"
         f"/discuss [rounds] <question>: Yor and Loid talk it through with each other "
@@ -939,11 +940,11 @@ async def cmd_discuss(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
         return
     chat_id = message.chat_id
     if chat_id in _discussions:
-        await message.reply_text("A discussion is already running. Send /stop first.")
+        await resilience.reply(message, "A discussion is already running. Send /stop first.")
         return
     rounds, question = _parse_discuss_args(message.text)
     if not question:
-        await message.reply_text(
+        await resilience.reply(message, 
             f"Usage: /discuss [rounds] <question> (default {DISCUSS_DEFAULT_ROUNDS} rounds, "
             f"max {DISCUSS_MAX_ROUNDS})."
         )
@@ -962,11 +963,11 @@ async def cmd_stop(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         return
     disc = _discussions.get(message.chat_id)
     if disc is None:
-        await message.reply_text("No discussion is running.")
+        await resilience.reply(message, "No discussion is running.")
         return
     disc.request_stop("stopped by Andy")
     log(f"DISCUSS stop requested chat={message.chat_id}")
-    await message.reply_text("Stopping after the current turn.")
+    await resilience.reply(message, "Stopping after the current turn.")
 
 
 async def cmd_docs(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -980,12 +981,12 @@ async def cmd_docs(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
     if args and args[0].lower() == "clear":
         n = council_files.clear(message.chat_id)
         log(f"DOCS cleared chat={message.chat_id} count={n}")
-        await message.reply_text(
+        await resilience.reply(message, 
             f"Took {n} document{'' if n == 1 else 's'} out of the room. The saved text stays on "
             "the Mac." if n else "No documents were in the room."
         )
         return
-    await message.reply_text(council_files.listing(message.chat_id))
+    await resilience.reply(message, council_files.listing(message.chat_id))
 
 
 async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -1014,12 +1015,12 @@ async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
             tmp_path = tmp.name
         await tg_file.download_to_drive(tmp_path)
     except Exception as exc:
-        await message.reply_text(f"_(could not download the voice file: {exc})_")
+        await resilience.reply(message, f"_(could not download the voice file: {exc})_")
         return
     try:
         text = await _transcribe_voice(tmp_path)
     except Exception as exc:
-        await message.reply_text(f"_(transcription failed: {exc})_")
+        await resilience.reply(message, f"_(transcription failed: {exc})_")
         return
     finally:
         try:
@@ -1027,9 +1028,9 @@ async def handle_voice(update: Update, context: ContextTypes.DEFAULT_TYPE) -> No
         except OSError:
             pass
     if not text:
-        await message.reply_text("_(could not make out the audio)_")
+        await resilience.reply(message, "_(could not make out the audio)_")
         return
-    await message.reply_text(f"_(heard: {text})_")
+    await resilience.reply(message, f"_(heard: {text})_")
     await _process_message(message, context, text=text, kind="voice")
 
 
@@ -1068,13 +1069,13 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     log(f"DOCS upload chat={chat_id} ext={Path(name).suffix.lower() or '-'} bytes={size}")
     if size > council_files.MAX_FILE_BYTES:
         limit = council_files.MAX_FILE_BYTES // 1_048_576
-        await message.reply_text(
+        await resilience.reply(message, 
             f"{name} is {size / 1_048_576:.0f} MB, and a Telegram bot can only download files up to "
             f"{limit} MB. Paste a Google Drive link to it instead, or send a smaller file."
         )
         return
     if not council_files.is_supported(name):
-        await message.reply_text(f"Sorry, {council_files.unsupported_message(name)}")
+        await resilience.reply(message, f"Sorry, {council_files.unsupported_message(name)}")
         return
     try:
         async with _typing(context.bot, chat_id):
@@ -1082,11 +1083,11 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
             text, pages = await asyncio.to_thread(council_files.extract_text, data, name)
     except council_files.FileReadError as exc:
         log(f"DOCS read failed chat={chat_id}: {exc}")
-        await message.reply_text(_sentence(f"I could not read {name}: {exc}"))
+        await resilience.reply(message, _sentence(f"I could not read {name}: {exc}"))
         return
     except Exception as exc:
         log(f"DOCS download or read failed chat={chat_id}: {exc!r}")
-        await message.reply_text(f"I could not read {name}. The details are in the bridge log.")
+        await resilience.reply(message, f"I could not read {name}. The details are in the bridge log.")
         return
 
     shared = council_files.share(chat_id, name=name, kind=council_files.kind_for(name),
@@ -1102,7 +1103,7 @@ async def handle_document(update: Update, context: ContextTypes.DEFAULT_TYPE) ->
     started = time.time()
     _push_history(chat_id, "Andy", line)
     _log_room(chat_id, "Andy", line, "message")
-    await message.reply_text(council_files.ack(shared))
+    await resilience.reply(message, council_files.ack(shared))
     await _render_notes(started)
 
 
@@ -1123,11 +1124,11 @@ async def _share_drive_links(message: Message, context: ContextTypes.DEFAULT_TYP
                     council_files.fetch_drive, link_kind, file_id)
         except council_files.FileReadError as exc:
             log(f"DOCS drive failed chat={chat_id} kind={link_kind}: {exc}")
-            await message.reply_text(_sentence(f"I could not read that Drive link: {exc}"))
+            await resilience.reply(message, _sentence(f"I could not read that Drive link: {exc}"))
             continue
         except Exception as exc:
             log(f"DOCS drive failed chat={chat_id} kind={link_kind}: {exc!r}")
-            await message.reply_text("I could not read that Drive link. The details are in the "
+            await resilience.reply(message, "I could not read that Drive link. The details are in the "
                                      "bridge log.")
             continue
         shared = council_files.share(chat_id, name=name,
@@ -1136,9 +1137,9 @@ async def _share_drive_links(message: Message, context: ContextTypes.DEFAULT_TYP
         log(f"DOCS shared chat={chat_id} source=drive kind={shared.kind} chars={shared.chars} "
             f"pages={shared.pages} saved={shared.path is not None}")
         note = " (first sheet only)" if link_kind == "spreadsheet" else ""
-        await message.reply_text(f"Read {name} from Drive ({shared.chars:,} chars){note}.")
+        await resilience.reply(message, f"Read {name} from Drive ({shared.chars:,} chars){note}.")
     if len(links) > limit:
-        await message.reply_text(f"I read the first {limit} Drive links; send the rest in "
+        await resilience.reply(message, f"I read the first {limit} Drive links; send the rest in "
                                  "another message.")
 
 
@@ -1199,7 +1200,7 @@ async def _answer_message(message: Message, context: ContextTypes.DEFAULT_TYPE, 
         label = ADVISORS[agent_id]["label"]
         if not ok:
             log(f"INVOKE {agent_id} failed: {resp[:120]}")
-            await message.reply_text(f"_({label} hit an error and stayed quiet.)_")
+            await resilience.reply(message, f"_({label} hit an error and stayed quiet.)_")
             continue
         # An advisor may decline the turn.
         if _is_bare_marker(resp):
@@ -1207,7 +1208,7 @@ async def _answer_message(message: Message, context: ContextTypes.DEFAULT_TYPE, 
             _push_history(chat_id, label, "(passed)")
             if agent_id in named:
                 # Andy named this advisor: never answer him with silence.
-                await message.reply_text(f"_({label} has nothing to add.)_")
+                await resilience.reply(message, f"_({label} has nothing to add.)_")
             continue
 
         _push_history(chat_id, label, resp)
@@ -1309,7 +1310,9 @@ def main() -> None:
         app.add_handler(MessageHandler(filters.VOICE, handle_voice))
         # A GIF arrives as a document too; it is a reaction, not something to read.
         app.add_handler(MessageHandler(filters.Document.ALL & ~filters.ANIMATION, handle_document))
-        app.run_polling(drop_pending_updates=True)
+        resilience.configure(log)
+        app.add_error_handler(resilience.on_error)
+        app.run_polling(**resilience.POLLING)
 
 
 if __name__ == "__main__":
