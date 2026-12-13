@@ -3,8 +3,8 @@
 Why: since the fleet moved to Andy's API key (PR #208, 2026-10-17) every cost
 figure has been an estimate rebuilt from transcripts at list prices. The
 transcripts cannot say which job a session was (a check-in, a flush, a Luna
-turn) or which route paid for it, and on the proxy route Claude Code priced
-the gateway's dotted model ids as a retired model, which inflated the AI
+turn) or which route paid for it, and on the old Copilot proxy route Claude
+Code priced its dotted model ids as a retired model, which inflated the AI
 ledger. The caller knows both, and Claude Code reports its own usage and
 cost when asked for JSON, so each call writes one line here.
 
@@ -41,7 +41,7 @@ import claude_env
 USAGE_DIR = Path(os.environ.get("NB_USAGE_DIR") or
                  Path.home() / "Library" / "Application Support" / "neural-bridge" / "usage")
 
-ROUTE_API, ROUTE_PROXY, ROUTE_LOGIN = "api", "proxy", "login"
+ROUTE_API, ROUTE_LOGIN = "api", "login"
 
 
 @dataclass
@@ -53,13 +53,11 @@ class CallResult:
 
 
 def route_of(env: Mapping[str, str] | None) -> str:
-    """Which route a call's environment takes: the API key, the proxy, or the
-    Claude Code login (the Max plan; the loop engineer)."""
+    """Which route a call's environment takes: the API key, or the Claude Code
+    login (the Max plan; the loop engineer). Older log lines may also say
+    "proxy", the Copilot route removed on 2026-12-12."""
     env = env or {}
-    if env.get("ANTHROPIC_BASE_URL"):
-        return ROUTE_PROXY
-    key = env.get("ANTHROPIC_API_KEY")
-    if key and key != claude_env.PROXY_PLACEHOLDER_KEY:
+    if env.get("ANTHROPIC_API_KEY"):
         return ROUTE_API
     return ROUTE_LOGIN
 

@@ -212,34 +212,6 @@ async def run_agent_turn(req: TurnRequest, *, log: Callable[[str], None] = _noop
         **model_kwargs,
     )
 
-    # On the proxy route Claude 5 answers only through the model gateway (on
-    # the API route proxy_supports() is always true). If this agent's Claude 5
-    # turn fails for any reason but a timeout, run it once more on the fleet
-    # default: on the same session when there is one (a session resumes across
-    # models, verified 2026-09-30), otherwise on a fresh id, since the failed
-    # call may already have claimed the new one.
-    fell_back = False
-    if not ok and model and not claude_env.proxy_supports(model) and err != "timeout":
-        log(f"TURN {model} failed, falling back to {DEFAULT_MODEL}: agent={req.agent_id} err={err[:120]}")
-        fell_back = True
-        model_kwargs = {"model": DEFAULT_MODEL}
-        if is_new_session:
-            session_id = (str(uuid.uuid4()) if req.stateless
-                          else SESSION_STORE.reset(req.conversation_key, req.agent_id).session_id)
-        ok, stdout, err = await call_claude(
-            prompt,
-            timeout=agent_timeout,
-            allowed_tools=tools,
-            add_dirs=extra_dirs,
-            session_id=session_id,
-            resume=not is_new_session,
-            effort=agent_effort,
-            agent_id=req.agent_id,
-            mcp_config=mcp_config,
-            **TURN_LIMITS,
-            **model_kwargs,
-        )
-
     # Retry ONCE with a fresh id, and only when the session itself is the
     # problem: Claude Code pruned its file, or it outgrew the context window
     # (claude_env.session_unusable). Until 2026-10-20 any failure retried
@@ -274,7 +246,7 @@ async def run_agent_turn(req: TurnRequest, *, log: Callable[[str], None] = _noop
         return TurnResult(ok=False, raw_stdout=stdout or "", error_reason=err,
                           session_id=session_id,
                           is_new_session=is_new_session, resume_retried=retried,
-                          prompt_chars=len(prompt), model_fallback=fell_back, continued=continued)
+                          prompt_chars=len(prompt), model_fallback=False, continued=continued)
 
     # Record the fixed context the session now holds and its size, for the
     # next turn's prompt choice and rotation check.
@@ -292,7 +264,7 @@ async def run_agent_turn(req: TurnRequest, *, log: Callable[[str], None] = _noop
         is_new_session=is_new_session,
         resume_retried=retried,
         prompt_chars=len(prompt),
-        model_fallback=fell_back,
+        model_fallback=False,
         continued=continued,
         context_tokens=context,
         rotated_from=rotated_from,

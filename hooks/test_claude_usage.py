@@ -168,10 +168,8 @@ class TestResumedSessions(unittest.TestCase):
 class TestRoute(unittest.TestCase):
     def test_routes(self):
         self.assertEqual(cu.route_of({"ANTHROPIC_API_KEY": "sk-ant-x"}), "api")
-        self.assertEqual(cu.route_of({"ANTHROPIC_BASE_URL": "http://127.0.0.1:4142",
-                                      "ANTHROPIC_API_KEY": "copilot-proxy"}), "proxy")
         self.assertEqual(cu.route_of({}), "login")
-        self.assertEqual(cu.route_of({"ANTHROPIC_API_KEY": "copilot-proxy"}), "login")
+        self.assertEqual(cu.route_of({"ANTHROPIC_BASE_URL": "https://elsewhere.invalid"}), "login")
 
 
 class TestCallers(unittest.TestCase):
@@ -230,7 +228,7 @@ class TestCallers(unittest.TestCase):
         self.assertEqual(agent_runtime.TURN_LIMITS,
                          {"job": "agent_turn", "max_turns": 60, "max_budget_usd": 5.0})
         text = (HOOKS.parent / "scripts/discord_bot/agent_runtime.py").read_text()
-        self.assertEqual(text.count("**TURN_LIMITS,"), 3, "the first call, the model fallback and the retry")
+        self.assertEqual(text.count("**TURN_LIMITS,"), 2, "the first call and the retry")
 
     def test_every_named_job(self):
         root = HOOKS.parent

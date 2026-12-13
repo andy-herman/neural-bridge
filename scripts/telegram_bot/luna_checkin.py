@@ -255,8 +255,8 @@ def send_telegram(chat_id: int, text: str, token: str, timeout: int = 15) -> boo
 # ---------- generation ----------
 
 def generate(prompt: str) -> tuple[bool, str, str]:
-    """Run the check-in on Luna's model, falling back once to the fleet
-    default when a Claude 5 call fails (claude_invoke.call_claude_sync_with_fallback)."""
+    """Run the check-in on Luna's model (claude_invoke.call_claude_sync_with_fallback,
+    which no longer retries on another model)."""
     ok, stdout, err, _model = call_claude_sync_with_fallback(
         prompt, model_for(AGENT_ID) or DEFAULT_MODEL, timeout=CHECKIN_TIMEOUT, effort=CHECKIN_EFFORT,
         flush=False, no_tools=True, job="luna_checkin")
