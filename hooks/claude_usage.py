@@ -146,6 +146,58 @@ def context_tokens(session_id: str, root: Path | None = None) -> int | None:
     return None
 
 
+ALERT_SOURCE = "anthropic_api"
+
+
+def _queue():
+    """The review queue store, or None where it cannot be imported."""
+    try:
+        repo = str(Path(__file__).resolve().parent.parent)
+        import sys
+        if repo not in sys.path:
+            sys.path.insert(0, repo)
+        from scripts.review_queue import store as st
+        return st
+    except Exception:
+        return None
+
+
+def alert(key: str, title: str, detail: str = "") -> None:
+    """Raise (or keep) an alert card in the review queue, which Luna's
+    Telegram bridge pushes to Andy's phone. Never raises: the call that
+    failed has already failed, and its own error is what the caller sees."""
+    st = _queue()
+    if st is None:
+        return
+    try:
+        st.Store().raise_item(source=ALERT_SOURCE, key=key, kind=st.ALERT, title=title,
+                              detail=detail[:200])
+    except Exception:
+        pass
+
+
+def clear_alert(key: str) -> None:
+    st = _queue()
+    if st is None:
+        return
+    try:
+        st.Store().clear(source=ALERT_SOURCE, key=key)
+    except Exception:
+        pass
+
+
+def _watch_for_hard_stops(route: str, result: "CallResult | None") -> None:
+    """A spend-limit or credit error raises an alert; the next call the API
+    accepts clears it. Only the API route bills the key."""
+    if route != ROUTE_API or result is None:
+        return
+    if not result.ok and claude_env.hard_stop(result.error + " " + result.text):
+        alert("spend_limit", "Anthropic API refused the fleet: spend limit or credit",
+              result.error)
+    elif result.ok:
+        clear_alert("spend_limit")
+
+
 def path_for(when: datetime, usage_dir: Path | None = None) -> Path:
     return (usage_dir or USAGE_DIR) / f"claude-{when:%Y-%m}.jsonl"
 
@@ -218,6 +270,7 @@ def record(*, job: str, agent: str | None, route: str, model: str, result: CallR
         "max_turns": max_turns,
         "session_total": total if meta else None,
     }
+    _watch_for_hard_stops(route, result)
     target = path_for(when, usage_dir)
     try:
         target.parent.mkdir(parents=True, exist_ok=True)

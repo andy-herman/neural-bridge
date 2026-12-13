@@ -459,6 +459,8 @@ def call_imperative_check(prompt: str, model: str, timeout: int) -> tuple[bool, 
             # The fleet route, never an inherited base URL or API key. No
             # flush of the lint call itself: nothing would read it.
             env={**claude_env.fleet_env(os.environ), "NB_SKIP_FLUSH": "1"}, timeout=timeout)
+    except claude_env.MissingApiKey as exc:
+        return False, None, f"no_api_key: {exc}"
     except subprocess.TimeoutExpired:
         return False, None, "timeout"
     except FileNotFoundError:

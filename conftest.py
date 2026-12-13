@@ -7,6 +7,10 @@ would depend on the machine it runs on. Every test starts with a fake key
 The default key path is pointed at a nonexistent file too, so a test that
 clears os.environ can never fall back to reading the real key.
 
+The review queue goes to a scratch database too: a missing key or a spend
+limit raises an alert there (claude_usage.alert), and no test may reach the
+real queue on Andy's phone.
+
 Every `claude -p` call also appends a line to the fleet's usage log
 (hooks/claude_usage.py). Tests fake those calls by the hundred, so each test
 gets its own usage folder, never the real one.
@@ -43,3 +47,7 @@ def _no_real_telegram_history(monkeypatch, tmp_path):
     from scripts.telegram_bot import history_store
     monkeypatch.setattr(history_store, "HISTORY_DIR", tmp_path / "nb-telegram-history")
 
+
+@pytest.fixture(autouse=True)
+def _no_real_review_queue(monkeypatch, tmp_path):
+    monkeypatch.setenv("NB_REVIEW_QUEUE_DB", str(tmp_path / "nb-review-queue.db"))

@@ -225,6 +225,8 @@ def call_claude(prompt: str, model: str, timeout: int, agent: str = "") -> tuple
             ["claude", "-p", "--output-format", "json", "--model", claude_env.route_model(model),
              *claude_env.NO_TOOLS_ARGS, *claude_env.mcp_args()],
             job="flush", agent=agent, env=_subprocess_env_for_claude(), timeout=timeout, input=prompt)
+    except claude_env.MissingApiKey as exc:
+        return False, "", f"no_api_key: {exc}"
     except subprocess.TimeoutExpired:
         return False, "", "timeout"
     except FileNotFoundError:

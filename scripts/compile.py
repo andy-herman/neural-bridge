@@ -440,6 +440,8 @@ def _claude_or_fallback(prompt: str, model: str, timeout: int) -> tuple[bool, st
             ["claude", "-p", prompt, "--output-format", "json", "--model", claude_env.route_model(model),
              *claude_env.NO_TOOLS_ARGS, *claude_env.mcp_args()],
             job="compile", agent="compile", env=_subprocess_env_for_compile_claude(), timeout=timeout)
+    except claude_env.MissingApiKey as exc:
+        primary_err = f"no_api_key: {exc}"
     except subprocess.TimeoutExpired:
         primary_err = "timeout"
     except FileNotFoundError:

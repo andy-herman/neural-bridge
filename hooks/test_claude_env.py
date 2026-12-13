@@ -125,8 +125,15 @@ class TestApiRoute(unittest.TestCase):
     def test_no_key_means_fleet_env_refuses(self):
         # There is no fallback route: a missing key fails loudly.
         self.assertIsNone(claude_env.api_key({}))
-        with self.assertRaises(RuntimeError):
+        with self.assertRaises(claude_env.MissingApiKey):
             claude_env.fleet_env(INHERITED)
+
+    def test_a_missing_key_raises_an_alert(self):
+        import claude_usage
+        with mock.patch.object(claude_usage, "alert") as alert, self.assertRaises(claude_env.MissingApiKey):
+            claude_env.api_env(INHERITED)
+        self.assertEqual(alert.call_args.args[0], "api_key_missing")
+        self.assertTrue(issubclass(claude_env.MissingApiKey, RuntimeError), "older callers catch RuntimeError")
 
     def test_the_key_file_supplies_the_key(self):
         path = self._key_file("# Anthropic API key for the fleet\n\nsk-ant-test-file\n")
@@ -184,6 +191,16 @@ class TestApiRoute(unittest.TestCase):
 
 
 class TestFailureKinds(unittest.TestCase):
+    def test_hard_stop(self):
+        for err in ("exit_1:API Error: 400 You have reached your specified API usage limits. You will regain access on 2026-12-01",
+                    'exit_1:API Error: 429 {"type":"error","error":{"type":"enforced_spend_limit_reached"}}',
+                    "exit_1:API Error: 400 Your credit balance is too low to access the Anthropic API"):
+            self.assertTrue(claude_env.hard_stop(err), err)
+            self.assertFalse(claude_env.transient(err), "a spend limit is never retried")
+            self.assertFalse(claude_env.session_unusable(err), "and never starts a fresh session")
+        for err in ("timeout", "exit_1:API Error: 529 Overloaded", "", None):
+            self.assertFalse(claude_env.hard_stop(err), err)
+
     def test_session_unusable(self):
         for err in ("exit_1:No conversation found with session ID: 1234",
                     "exit_1:API Error: 400 prompt is too long: 1052113 tokens > 1000000 maximum"):

@@ -98,15 +98,27 @@ def api_key(env: Mapping[str, str] | None = None) -> str | None:
     return None
 
 
+class MissingApiKey(RuntimeError):
+    """The fleet needs the API key and none could be read."""
+
+
 def api_env(env: Mapping[str, str]) -> dict[str, str]:
     """A copy of `env` that reaches the Anthropic API on the configured key.
 
-    Raises RuntimeError when no key is configured, rather than letting Claude
-    Code fall back to the Max login."""
+    Raises MissingApiKey (a RuntimeError) when no key is configured, rather
+    than letting Claude Code fall back to the Max login, and raises an alert in
+    the review queue so the failure reaches Andy's phone (claude_usage.alert)."""
     key = api_key(env)
     if not key:
-        raise RuntimeError("no Anthropic API key: set NB_ANTHROPIC_API_KEY or create "
-                           f"{DEFAULT_API_KEY_FILE}")
+        message = ("no Anthropic API key: set NB_ANTHROPIC_API_KEY or create "
+                   f"{DEFAULT_API_KEY_FILE}")
+        try:
+            import claude_usage
+            claude_usage.alert("api_key_missing", "Fleet has no readable Anthropic API key",
+                               message)
+        except Exception:
+            pass
+        raise MissingApiKey(message)
     out = {k: v for k, v in direct_env(env).items() if k not in HOST_AUTH_VARS}
     out["ANTHROPIC_API_KEY"] = key
     return out
@@ -165,6 +177,21 @@ SESSION_UNUSABLE = ("no conversation found", "prompt is too long", "exceed conte
 TRANSIENT = ("overloaded", "api error: 500", "api error: 502", "api error: 503", "api error: 504",
              "api error: 529", "econnreset", "etimedout", "econnrefused", "connection error",
              "socket hang up", "fetch failed", "network error")
+
+
+# The account cannot pay for the call: a spend limit Andy set in the Console
+# (400 "You have reached your specified API usage limits"), the usage tier's
+# cap (429 enforced_spend_limit_reached), or an empty credit balance. Retrying
+# or falling back to another Anthropic model on the same account fails the same
+# way, so these stop the call and raise an alert (claude_usage.record). Seen
+# 2026-11-25, when another project on the key used up the shared limit.
+HARD_STOP = ("reached your specified api usage limits", "enforced_spend_limit_reached",
+             "credit balance is too low")
+
+
+def hard_stop(err: str | None) -> bool:
+    low = (err or "").lower()
+    return any(marker in low for marker in HARD_STOP)
 
 
 def session_unusable(err: str | None) -> bool:
