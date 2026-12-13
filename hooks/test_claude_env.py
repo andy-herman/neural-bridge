@@ -1,15 +1,14 @@
 """claude_env.direct_env must remove every Anthropic routing variable.
 
 Each of these silently overrides the Claude Code login. On 2026-09-25 flush
-was found failing on every agent turn because it inherited the copilot-api
-proxy URL, and direct calls under ~/.hermes/.env failed on its credit-less
+was found failing on every agent turn because it inherited the agent turn's
+base URL, and direct calls under ~/.hermes/.env failed on its credit-less
 API key.
 """
 
 from __future__ import annotations
 
 import os
-import socket
 import sys
 import unittest
 from pathlib import Path
@@ -20,7 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import claude_env  # noqa: E402
 
 INHERITED = {
-    "ANTHROPIC_BASE_URL": "http://localhost:4141",
+    "ANTHROPIC_BASE_URL": "https://inherited.invalid",
     "ANTHROPIC_API_KEY": "sk-ant-no-credit",
     "ANTHROPIC_AUTH_TOKEN": "tok",
     "ANTHROPIC_TOKEN": "tok",
@@ -50,69 +49,6 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class TestProxyEnv(unittest.TestCase):
-    def setUp(self):
-        # Hermetic: the real gateway may be running on this machine.
-        patcher = mock.patch.object(claude_env, "gateway_up", return_value=False)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-
-    def test_pins_the_proxy_whatever_was_inherited(self):
-        env = claude_env.proxy_env({**INHERITED, "ANTHROPIC_BASE_URL": "https://desktop.invalid"})
-        self.assertEqual(env["ANTHROPIC_BASE_URL"], claude_env.DEFAULT_PROXY_BASE)
-        self.assertEqual(env["ANTHROPIC_API_KEY"], claude_env.PROXY_PLACEHOLDER_KEY)
-        self.assertNotIn("ANTHROPIC_TOKEN", env)
-        self.assertNotIn("ANTHROPIC_AUTH_TOKEN", env)
-        self.assertEqual(env["NB_AGENT_ID"], "research")
-
-    def test_nb_copilot_api_base_moves_the_proxy(self):
-        env = claude_env.proxy_env({"NB_COPILOT_API_BASE": "http://127.0.0.1:9999"})
-        self.assertEqual(env["ANTHROPIC_BASE_URL"], "http://127.0.0.1:9999")
-
-
-class TestGatewayRoute(unittest.TestCase):
-    """Proxy-route calls go through the model gateway when it is up, and
-    straight to copilot-api when it is not, so a dead gateway never takes the
-    fleet down with it."""
-
-    def setUp(self):
-        self._env = mock.patch.dict(os.environ, {}, clear=False)
-        self._env.start()
-        os.environ.pop("NB_COPILOT_API_BASE", None)
-        self.addCleanup(self._env.stop)
-
-    def listening(self):
-        sock = socket.socket()
-        sock.bind(("127.0.0.1", 0))
-        sock.listen(16)  # each proxy_base() check is one connect nobody accepts
-        self.addCleanup(sock.close)
-        return f"http://127.0.0.1:{sock.getsockname()[1]}"
-
-    def closed(self):
-        sock = socket.socket()
-        sock.bind(("127.0.0.1", 0))
-        port = sock.getsockname()[1]
-        sock.close()
-        return f"http://127.0.0.1:{port}"
-
-    def test_gateway_up_goes_through_it(self):
-        gw = self.listening()
-        self.assertEqual(claude_env.proxy_base({"NB_MODEL_GATEWAY_BASE": gw}), gw)
-        self.assertEqual(claude_env.proxy_env({"NB_MODEL_GATEWAY_BASE": gw})["ANTHROPIC_BASE_URL"], gw)
-
-    def test_gateway_down_falls_back_to_the_proxy(self):
-        self.assertEqual(claude_env.proxy_base({"NB_MODEL_GATEWAY_BASE": self.closed()}),
-                         claude_env.DEFAULT_PROXY_BASE)
-
-    def test_an_explicit_base_wins_over_both(self):
-        env = {"NB_COPILOT_API_BASE": "http://127.0.0.1:9", "NB_MODEL_GATEWAY_BASE": self.listening()}
-        self.assertEqual(claude_env.proxy_base(env), "http://127.0.0.1:9")
-
-    def test_claude_5_is_flagged_as_gateway_only(self):
-        self.assertFalse(claude_env.proxy_supports("claude-sonnet-5"))
-        self.assertTrue(claude_env.proxy_supports("claude-opus-4.8"))
-
-
 class TestMcpArgs(unittest.TestCase):
     def test_no_config_loads_no_server(self):
         self.assertEqual(claude_env.mcp_args(), ["--strict-mcp-config", "--mcp-config", '{"mcpServers":{}}'])
@@ -135,8 +71,8 @@ class TestErrorSnippet(unittest.TestCase):
     RETIRED = "⚠ Claude Opus 4 was retired on June 15, 2026. Consider switching to a newer model."
 
     def test_luna_2026_09_30_names_the_403(self):
-        # Replayed with Claude Code 2.1.207 against a proxy answering 403
-        # "forbidden", as copilot-api did once its upstream token went stale.
+        # Replayed with Claude Code 2.1.207 against an upstream answering 403
+        # "forbidden", as the old Copilot proxy did once its token went stale.
         # The daemon showed the connectors line and "⚠ Claude Op" (the
         # retirement warning); the cause was on stdout, after "Failed to
         # authenticate.", where a startswith("API Error") check never looked.
@@ -165,32 +101,18 @@ class TestErrorSnippet(unittest.TestCase):
         self.assertNotIn("\n", claude_env.error_snippet("", "a\nb\nc"))
 
 
-class TestProxySupports(unittest.TestCase):
-    def test_claude_5_ids_are_rejected_on_the_proxy(self):
-        for model in ("claude-sonnet-5", "claude-opus-5", "claude-opus-5.5", "claude-haiku-5"):
-            self.assertFalse(claude_env.proxy_supports(model), model)
-
-    def test_the_pipeline_model_is_supported(self):
-        self.assertTrue(claude_env.proxy_supports(claude_env.PIPELINE_MODEL))
-
-
 class TestApiRoute(unittest.TestCase):
-    """The fleet's route since 2026-10-16: the Anthropic API on Andy's own key.
+    """The fleet's only route: the Anthropic API on Andy's own key.
 
-    The root conftest starts every test with no key and NB_ANTHROPIC_KEY_FILE
-    pointing nowhere, so each test sets up exactly the key it means to have.
+    The root conftest gives every test a fake NB_ANTHROPIC_API_KEY; these
+    tests remove it so each one sets up exactly the key it means to have.
     """
 
     def setUp(self):
-        patcher = mock.patch.object(claude_env, "gateway_up", return_value=False)
-        patcher.start()
-        self.addCleanup(patcher.stop)
-        # The conftest pins the proxy for every other test; these test the
-        # default.
-        environ = mock.patch.dict(os.environ)
-        environ.start()
-        self.addCleanup(environ.stop)
-        os.environ.pop("NB_MODEL_ROUTE", None)
+        self._env = mock.patch.dict(os.environ, {}, clear=False)
+        self._env.start()
+        os.environ.pop("NB_ANTHROPIC_API_KEY", None)
+        self.addCleanup(self._env.stop)
 
     def _key_file(self, text: str) -> str:
         import tempfile
@@ -200,10 +122,9 @@ class TestApiRoute(unittest.TestCase):
         self.addCleanup(os.unlink, handle.name)
         return handle.name
 
-    def test_no_key_is_still_the_api_route_and_fails_closed(self):
-        # Until 2026-12-12 a missing key file quietly chose the Copilot proxy.
+    def test_no_key_means_fleet_env_refuses(self):
+        # There is no fallback route: a missing key fails loudly.
         self.assertIsNone(claude_env.api_key({}))
-        self.assertEqual(claude_env.route({}), claude_env.ROUTE_API)
         with self.assertRaises(claude_env.MissingApiKey):
             claude_env.fleet_env(INHERITED)
 
@@ -212,12 +133,13 @@ class TestApiRoute(unittest.TestCase):
         with mock.patch.object(claude_usage, "alert") as alert, self.assertRaises(claude_env.MissingApiKey):
             claude_env.api_env(INHERITED)
         self.assertEqual(alert.call_args.args[0], "api_key_missing")
+        self.assertTrue(issubclass(claude_env.MissingApiKey, RuntimeError), "older callers catch RuntimeError")
 
-    def test_the_key_file_selects_the_api_route(self):
+    def test_the_key_file_supplies_the_key(self):
         path = self._key_file("# Anthropic API key for the fleet\n\nsk-ant-test-file\n")
         env = {"NB_ANTHROPIC_KEY_FILE": path}
         self.assertEqual(claude_env.api_key(env), "sk-ant-test-file")
-        self.assertEqual(claude_env.route(env), claude_env.ROUTE_API)
+        self.assertEqual(claude_env.fleet_env(env)["ANTHROPIC_API_KEY"], "sk-ant-test-file")
 
     def test_the_env_key_wins_over_the_file(self):
         path = self._key_file("sk-ant-test-file\n")
@@ -225,16 +147,16 @@ class TestApiRoute(unittest.TestCase):
         self.assertEqual(claude_env.api_key(env), "sk-ant-test-env")
 
     def test_an_inherited_anthropic_api_key_is_not_a_fleet_key(self):
-        # Whatever the parent loaded (e.g. ~/.hermes/.env) must not pick the route.
+        # Whatever the parent loaded (e.g. ~/.hermes/.env) must not be billed.
         self.assertIsNone(claude_env.api_key({"ANTHROPIC_API_KEY": "sk-ant-inherited"}))
-        with self.assertRaises(claude_env.MissingApiKey):
-            claude_env.api_env({"ANTHROPIC_API_KEY": "sk-ant-inherited"})
+        with self.assertRaises(RuntimeError):
+            claude_env.fleet_env({"ANTHROPIC_API_KEY": "sk-ant-inherited"})
 
-    def test_nb_model_route_proxy_overrides_a_configured_key(self):
-        env = {"NB_ANTHROPIC_API_KEY": "sk-ant-test-env", "NB_MODEL_ROUTE": "proxy"}
-        self.assertEqual(claude_env.route(env), claude_env.ROUTE_PROXY)
-        self.assertEqual(claude_env.fleet_env({**INHERITED, **env})["ANTHROPIC_BASE_URL"],
-                         claude_env.DEFAULT_PROXY_BASE)
+    def test_a_leftover_nb_model_route_cannot_select_another_route(self):
+        env = claude_env.fleet_env({**INHERITED, "NB_ANTHROPIC_API_KEY": "sk-ant-test-env",
+                                    "NB_MODEL_ROUTE": "proxy"})
+        self.assertNotIn("ANTHROPIC_BASE_URL", env)
+        self.assertEqual(env["ANTHROPIC_API_KEY"], "sk-ant-test-env")
 
     def test_api_env_sets_the_key_and_drops_every_inherited_route(self):
         env = claude_env.fleet_env({**INHERITED, "NB_ANTHROPIC_API_KEY": "sk-ant-test-env"})
@@ -255,30 +177,17 @@ class TestApiRoute(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             claude_env.api_env(INHERITED)
 
-    def test_only_an_explicit_choice_reaches_the_proxy(self):
-        self.assertEqual(claude_env.route({"NB_MODEL_ROUTE": "proxy"}), claude_env.ROUTE_PROXY)
-        for value in ("", "api", "PROXIE", "copilot"):
-            self.assertEqual(claude_env.route({"NB_MODEL_ROUTE": value}), claude_env.ROUTE_API, value)
+    def test_route_model_dashes_4x_ids(self):
+        self.assertEqual(claude_env.route_model("claude-opus-4.8"), "claude-opus-4-8")
+        self.assertEqual(claude_env.route_model("claude-haiku-4.5", {}), "claude-haiku-4-5")
+        self.assertEqual(claude_env.route_model("claude-opus-4-8"), "claude-opus-4-8")
+        self.assertEqual(claude_env.route_model(claude_env.PIPELINE_MODEL), "claude-opus-4-8")
+        self.assertEqual(claude_env.route_model("claude-sonnet-5"), "claude-sonnet-5")
 
-    def test_route_model_dashes_4x_ids_for_the_api(self):
-        env = {"NB_ANTHROPIC_API_KEY": "sk-ant-test-env"}
-        self.assertEqual(claude_env.route_model("claude-opus-4.8", env), "claude-opus-4-8")
-        self.assertEqual(claude_env.route_model("claude-haiku-4.5", env), "claude-haiku-4-5")
-        self.assertEqual(claude_env.route_model("claude-opus-4-8", env), "claude-opus-4-8")
-        self.assertEqual(claude_env.route_model("claude-sonnet-5", env), "claude-sonnet-5")
-
-    def test_route_model_dots_4x_ids_for_the_proxy(self):
-        proxy = {"NB_MODEL_ROUTE": "proxy"}
-        self.assertEqual(claude_env.route_model("claude-opus-4-8", proxy), "claude-opus-4.8")
-        self.assertEqual(claude_env.route_model(claude_env.PIPELINE_MODEL, proxy), "claude-opus-4.8")
-        self.assertEqual(claude_env.route_model("claude-opus-5", proxy), "claude-opus-5")
-
-    def test_every_model_is_supported_on_the_api_route(self):
-        with mock.patch.dict(os.environ, {"NB_ANTHROPIC_API_KEY": "sk-ant-test-env"}):
-            self.assertTrue(claude_env.proxy_supports("claude-opus-5"))
-        self.assertTrue(claude_env.proxy_supports("claude-opus-5"), "no key is still the API route")
-        with mock.patch.dict(os.environ, {"NB_MODEL_ROUTE": "proxy"}):
-            self.assertFalse(claude_env.proxy_supports("claude-opus-5"))
+    def test_no_proxy_route_is_left(self):
+        for name in ("proxy_env", "proxy_base", "gateway_up", "proxy_supports", "route",
+                     "ROUTE_PROXY", "DEFAULT_PROXY_BASE", "DEFAULT_GATEWAY_BASE", "PROXY_PLACEHOLDER_KEY"):
+            self.assertFalse(hasattr(claude_env, name), name)
 
 
 class TestFailureKinds(unittest.TestCase):

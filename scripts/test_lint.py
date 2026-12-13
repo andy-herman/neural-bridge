@@ -379,10 +379,10 @@ class TestCheckDocsTruth(_BaseTmp):
 
 
 class TestImperativeCheckRoute(unittest.TestCase):
-    """The LLM check runs on the copilot-api proxy whatever environment lint
+    """The LLM check runs on the fleet's API key whatever environment lint
     was started from."""
 
-    def test_claude_call_is_pinned_to_the_proxy(self):
+    def test_claude_call_is_pinned_to_the_api_key(self):
         import os
         captured = {}
 
@@ -395,17 +395,14 @@ class TestImperativeCheckRoute(unittest.TestCase):
             captured["env"] = kwargs.get("env")
             return _Result()
 
-        # Hermetic: the real model gateway may be running on this machine.
-        with patch.object(L.claude_env, "gateway_up", return_value=False), \
-                patch.dict(os.environ, {"ANTHROPIC_BASE_URL": "https://desktop.invalid",
+        with patch.dict(os.environ, {"ANTHROPIC_BASE_URL": "https://desktop.invalid",
                                      "ANTHROPIC_API_KEY": "sk-ant-no-credit"}, clear=False), \
              patch("lint.subprocess.run", side_effect=fake_run):
-            os.environ.pop("NB_COPILOT_API_BASE", None)
             L.call_imperative_check("prompt", L.DEFAULT_MODEL, 30)
         env = captured["env"]
         self.assertIsNotNone(env, "lint must pass an explicit env to claude")
-        self.assertEqual(env["ANTHROPIC_BASE_URL"], "http://localhost:4141")
-        self.assertEqual(env["ANTHROPIC_API_KEY"], "copilot-proxy")
+        self.assertNotIn("ANTHROPIC_BASE_URL", env)
+        self.assertEqual(env["ANTHROPIC_API_KEY"], "sk-ant-test-conftest-fake")
 
-    def test_default_model_is_one_the_proxy_serves(self):
-        self.assertTrue(L.claude_env.proxy_supports(L.DEFAULT_MODEL), L.DEFAULT_MODEL)
+    def test_default_model_is_an_api_id(self):
+        self.assertEqual(L.claude_env.route_model(L.DEFAULT_MODEL), L.DEFAULT_MODEL)

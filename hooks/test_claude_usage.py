@@ -199,8 +199,11 @@ class TestHardStops(unittest.TestCase):
 
     def test_a_missing_key_is_an_error_reply_not_a_crash(self):
         from scripts.discord_bot import claude_invoke
-        with mock.patch.dict("os.environ", {"NB_MODEL_ROUTE": ""}):
+        import os
+        with mock.patch.dict(os.environ), mock.patch.object(claude_invoke.subprocess, "run") as run:
+            os.environ.pop("NB_ANTHROPIC_API_KEY", None)
             ok, text, err = claude_invoke.call_claude_sync("hi", job="agent_turn", agent_id="loid")
+        run.assert_not_called()
         self.assertFalse(ok)
         self.assertTrue(err.startswith("no_api_key:"), err)
         self.assertEqual([i.key for i in self.live_alerts()], ["api_key_missing"])
@@ -209,10 +212,8 @@ class TestHardStops(unittest.TestCase):
 class TestRoute(unittest.TestCase):
     def test_routes(self):
         self.assertEqual(cu.route_of({"ANTHROPIC_API_KEY": "sk-ant-x"}), "api")
-        self.assertEqual(cu.route_of({"ANTHROPIC_BASE_URL": "http://127.0.0.1:4142",
-                                      "ANTHROPIC_API_KEY": "copilot-proxy"}), "proxy")
         self.assertEqual(cu.route_of({}), "login")
-        self.assertEqual(cu.route_of({"ANTHROPIC_API_KEY": "copilot-proxy"}), "login")
+        self.assertEqual(cu.route_of({"ANTHROPIC_BASE_URL": "https://elsewhere.invalid"}), "login")
 
 
 class TestCallers(unittest.TestCase):
@@ -271,7 +272,7 @@ class TestCallers(unittest.TestCase):
         self.assertEqual(agent_runtime.TURN_LIMITS,
                          {"job": "agent_turn", "max_turns": 60, "max_budget_usd": 5.0})
         text = (HOOKS.parent / "scripts/discord_bot/agent_runtime.py").read_text()
-        self.assertEqual(text.count("**TURN_LIMITS,"), 3, "the first call, the model fallback and the retry")
+        self.assertEqual(text.count("**TURN_LIMITS,"), 2, "the first call and the retry")
 
     def test_every_named_job(self):
         root = HOOKS.parent

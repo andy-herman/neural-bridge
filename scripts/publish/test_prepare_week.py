@@ -280,16 +280,10 @@ class TestLinkedInModel(unittest.TestCase):
         self.assertEqual(calls[0]["model"], model_for("content"))
         self.assertEqual(calls[0]["model"], "claude-sonnet-5")
 
-    def test_a_failed_claude_5_call_falls_back_and_still_produces_a_post(self):
-        from scripts.discord_bot.claude_invoke import DEFAULT_MODEL
-        result, calls = self._generate([(False, "", "exit_1:API Error: 400 prefill"), (True, "post", "")])
-        self.assertEqual(result, (True, "post"))
-        self.assertEqual([c["model"] for c in calls], ["claude-sonnet-5", DEFAULT_MODEL])
-
-    def test_a_double_failure_names_the_model_it_ended_on(self):
-        from scripts.discord_bot.claude_invoke import DEFAULT_MODEL
-        result, _ = self._generate([(False, "", "exit_1:a"), (False, "", "exit_1:b")])
-        self.assertEqual(result, (False, f"claude call failed on {DEFAULT_MODEL}: exit_1:b"))
+    def test_a_failure_names_the_model_and_is_not_retried(self):
+        result, calls = self._generate([(False, "", "exit_1:a")])
+        self.assertEqual(result, (False, "claude call failed on claude-sonnet-5: exit_1:a"))
+        self.assertEqual(len(calls), 1)
 
 
 
