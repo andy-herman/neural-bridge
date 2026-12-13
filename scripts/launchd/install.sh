@@ -10,6 +10,8 @@
 #   - com.andyherman.neural-bridge.echo-transcripts   (Daily 04:30: ingest new Claude Code session transcripts into Echo's claude-transcripts.md corpus)
 #   - com.andyherman.neural-bridge.echo-mindframe     (Daily 04:45: ingest Andy-authored turns from MindFrame Discord logs into mindframe-conversations.md; no-op clean if source path missing)
 #   - com.andyherman.neural-bridge.council-notes      (Daily 23:30: end-of-day summary for the council's meeting notes; no model call on a quiet day)
+#   - com.andyherman.neural-bridge.heartbeat          (every 5 min: ping Healthchecks.io when every always-on job runs; silence alerts Andy off the Mac)
+#   - com.andyherman.neural-bridge.heartbeat-daily    (Daily 09:30: ping Healthchecks.io when no spend-limit error hit and Luna's briefing and check-in ran)
 #
 # Idempotent: safe to run multiple times. Re-bootstraps any agent that's
 # already loaded.
@@ -43,6 +45,8 @@ AGENTS=(
     "com.andyherman.neural-bridge.echo-transcripts"
     "com.andyherman.neural-bridge.echo-mindframe"
     "com.andyherman.neural-bridge.council-notes"
+    "com.andyherman.neural-bridge.heartbeat"
+    "com.andyherman.neural-bridge.heartbeat-daily"
 )
 
 SOURCE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
