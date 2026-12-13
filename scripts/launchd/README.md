@@ -10,6 +10,7 @@ The daemon launches at user login (Mac Mini boot for the deploy target), restart
 - `install.sh` — copies the plist into `~/Library/LaunchAgents/` and bootstraps it
 - `uninstall.sh` — bootouts and removes the plist
 - `job-wrapper.sh` — the named sh wrapper the python jobs start (see below)
+- `com.andyherman.neural-bridge.heartbeat.plist` and `...heartbeat-daily.plist` — the off-Mac heartbeat (see below)
 
 ## Pre-flight
 
@@ -123,3 +124,19 @@ The script is `job-wrapper.sh`, and each job starts its own copy, `~/.local/libe
 - **`exited with status 1` on every restart:** check stderr log for the Python traceback. Usually a missing keychain entry or `agents.json` validation error.
 - **`PrivilegedIntentsRequired` error:** Senior-pm doesn't have Message Content Intent enabled. Developer Portal → Senior PM application → Bot tab → Privileged Gateway Intents → Message Content Intent → on.
 - **Bots all show offline:** check that you actually invited them to the Neural Bridge server. The keychain has tokens but if the bots aren't in the server they have nowhere to be online.
+
+## Off-Mac heartbeat
+
+Three outages in late 2026 were noticed only because agents went quiet, and the fleet's own alerts travel through Luna's Telegram bot, which goes down with everything else. `scripts/heartbeat.py` pings [Healthchecks.io](https://healthchecks.io), which alerts on its own:
+
+- `heartbeat` (every 5 minutes): one ping when every always-on job is running (`ALWAYS_ON`), or a `/fail` ping naming those that are not. When the Mac is off, stuck at the FileVault unlock screen, offline, or this job is switched off, the pings stop and Healthchecks alerts after the grace period.
+- `heartbeat-daily` (09:30): `/fail` when the last day's usage log has a spend-limit or credit error, when no Luna check-in succeeded, when today's Luna briefing is missing, or, if `sfltool dumpbtm` answers, when an always-on job is switched off in Login Items.
+
+Setup, once:
+
+1. On healthchecks.io (the free plan covers it), create two checks: `Mac mini fleet` with period 5 minutes and grace 10 minutes, and `Mac mini daily` with period 1 day and grace 2 hours. Add an integration that reaches your phone (Telegram, email, ntfy or Pushover).
+2. Save the two ping URLs: `.venv/bin/python -m scripts.heartbeat configure`. They go to `~/.config/neural-bridge/healthchecks.json` (0600), never into this repo.
+3. `.venv/bin/python -m scripts.heartbeat check` runs both checks and prints the result without pinging.
+
+Until the config file exists both jobs log one line and ping nothing.
+

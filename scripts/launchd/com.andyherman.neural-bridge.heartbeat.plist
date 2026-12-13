@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.andyherman.neural-bridge.heartbeat</string>
+
+    <!-- Every 5 minutes: ping Healthchecks.io when every always-on job is
+         running, or report which are not (scripts/heartbeat.py). When the Mac
+         is off, locked at FileVault, offline, or this job is switched off,
+         the pings stop and Healthchecks alerts Andy's phone itself. -->
+    <!-- Spawned via its named sh wrapper, never the venv python directly: launchd pins each
+         agent to the code signature of the binary it spawns, and Homebrew's python
+         is ad-hoc signed, so after each `brew upgrade python` launchd SIGKILLs the
+         next run before it runs a line. See README.md. -->
+    <key>ProgramArguments</key>
+    <array>
+        <string>/Users/andyherman/.local/libexec/launchd/nb-heartbeat</string>
+        <string>/Users/andyherman/Development/neural-bridge/.venv/bin/python</string>
+        <string>-m</string>
+        <string>scripts.heartbeat</string>
+        <string>fleet</string>
+    </array>
+
+    <key>WorkingDirectory</key>
+    <string>/Users/andyherman/Development/neural-bridge</string>
+
+    <!-- Every 5 minutes, and once at load. -->
+    <key>StartInterval</key>
+    <integer>300</integer>
+
+    <!-- One-shot per fire; do not keep alive between runs. Runs at load too,
+         so the first ping after a login or reboot is immediate. -->
+    <key>RunAtLoad</key>
+    <true/>
+    <key>KeepAlive</key>
+    <false/>
+
+    <key>StandardOutPath</key>
+    <string>/Users/andyherman/Library/Logs/neural-bridge/heartbeat.stdout.log</string>
+    <key>StandardErrorPath</key>
+    <string>/Users/andyherman/Library/Logs/neural-bridge/heartbeat.stderr.log</string>
+
+    <!-- The ping URLs live in ~/.config/neural-bridge/healthchecks.json, never here. -->
+    <key>EnvironmentVariables</key>
+    <dict>
+        <key>USER</key>
+        <string>andyherman</string>
+        <key>HOME</key>
+        <string>/Users/andyherman</string>
+        <key>PATH</key>
+        <string>/Users/andyherman/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+        <key>PYTHONUNBUFFERED</key>
+        <string>1</string>
+    </dict>
+
+    <key>ProcessType</key>
+    <string>Background</string>
+    <key>Nice</key>
+    <integer>10</integer>
+</dict>
+</plist>
