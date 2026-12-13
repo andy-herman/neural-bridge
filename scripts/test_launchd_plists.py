@@ -80,8 +80,8 @@ class TestLaunchdPlists(unittest.TestCase):
                     f"'sh'; start {WRAPPER_DIR}/nb-<job> instead",
                 )
                 if program.startswith(WRAPPER_DIR + "/"):
-                    # The last part of the label: com.andyherman.copilot-api
-                    # has no neural-bridge segment and starts nb-copilot-api.
+                    # The last part of the label: a label with no
+                    # neural-bridge segment still names its wrapper nb-<last>.
                     self.assertEqual(
                         Path(program).name,
                         "nb-" + path.stem.removeprefix(LABEL_PREFIX).rsplit(".", 1)[-1],
@@ -91,8 +91,9 @@ class TestLaunchdPlists(unittest.TestCase):
         # The always-on daemons run under caffeinate, and Login Items listed
         # every one of them as an identical "caffeinate" row. On 2026-11-29
         # those rows were switched off as junk, which stopped the Discord
-        # bot, both Telegram bridges, the loop engineer and copilot-api for a
-        # day. Each starts its named wrapper, which execs caffeinate.
+        # bot, both Telegram bridges, the loop engineer and the (since
+        # removed) Copilot proxy for a day. Each starts its named wrapper,
+        # which execs caffeinate.
         for path in self._plists():
             with path.open("rb") as fh:
                 program = plistlib.load(fh)["ProgramArguments"][0]

@@ -66,6 +66,7 @@ sys.path.insert(0, str(REPO_ROOT))
 from scripts.discord_bot import agent_telemetry, honcho_client
 from scripts.discord_bot.agent_runtime import TurnRequest, run_agent_turn
 from scripts.discord_bot.keychain import get_token
+from scripts.telegram_bot import resilience  # noqa: E402
 from scripts.telegram_bot import checkin_log  # noqa: E402
 from scripts.telegram_bot import history_store  # noqa: E402
 from scripts.env_file import load_default_env  # noqa: E402
@@ -204,7 +205,7 @@ async def cmd_start(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
         "Hi Andy. This is Luna, on Telegram. I have my notes and my access to the vault. "
         "Same me you talk to on Discord — just a different room. What's on your mind?"
     )
-    await update.message.reply_text(msg)
+    await resilience.reply(update.message, msg)
 
 
 async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -249,10 +250,10 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
     if result.setup_error:
         log(result.setup_error)
-        await message.reply_text("_(internal: mention prompt missing)_")
+        await resilience.reply(message, "_(internal: mention prompt missing)_")
         return
     if not result.ok:
-        await message.reply_text(f"_(I hit an error: `{result.error_reason[:200]}`. Try again.)_")
+        await resilience.reply(message, f"_(I hit an error: `{result.error_reason[:200]}`. Try again.)_")
         return
 
     # Strip any structured action / attachments blocks (not yet supported on
@@ -261,14 +262,14 @@ async def handle_text(update: Update, context: ContextTypes.DEFAULT_TYPE) -> Non
 
     if not response:
         log(f"MENTION empty response: chat={chat_id}")
-        await message.reply_text("_(I had nothing useful to add. Try rephrasing.)_")
+        await resilience.reply(message, "_(I had nothing useful to add. Try rephrasing.)_")
         return
 
     # Chunk for Telegram's 4096-char wall
     chunks = _chunk_for_telegram(response)
     for i, chunk in enumerate(chunks):
         prefix = f"_(part {i + 1}/{len(chunks)})_\n" if len(chunks) > 1 else ""
-        await message.reply_text(prefix + chunk)
+        await resilience.reply(message, prefix + chunk)
 
     # Record turns in local history + submit to Honcho
     _push_history(chat_id, "Andy", text)
@@ -369,7 +370,9 @@ def main() -> None:
         app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, handle_text))
 
         # Explicit updates preserve the review queue's callback buttons.
-        app.run_polling(drop_pending_updates=True, allowed_updates=["message", "callback_query"])
+        resilience.configure(log)
+        app.add_error_handler(resilience.on_error)
+        app.run_polling(allowed_updates=["message", "callback_query"], **resilience.POLLING)
 
 
 if __name__ == "__main__":

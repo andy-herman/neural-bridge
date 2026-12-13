@@ -586,7 +586,7 @@ class TestInvocation(TelemetryCase):
         ):
             with patch.object(t, "_writer", writer), patch.object(
                 claude_invoke.subprocess, "run", return_value=result, side_effect=exception,
-            ) as run, patch.dict(os.environ, {}, clear=True):
+            ) as run, patch.dict(os.environ, {"NB_ANTHROPIC_API_KEY": "sk-ant-test-fake"}, clear=True):
                 if isinstance(exception, RuntimeError):
                     with self.assertRaises(RuntimeError):
                         claude_invoke.call_claude_sync("private prompt", telemetry_agent_id="research")

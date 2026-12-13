@@ -96,7 +96,7 @@ import schema  # noqa: E402
 from fleet_heartbeat import log_event as fleet_log_event  # noqa: E402
 from scripts import outbound_guard  # noqa: E402
 
-# Copilot proxy since 2026-09-25 (Andy: keep the pipeline off Max). The filing
+# The fleet route, off Max (Andy, 2026-09-25): the API key since 2026-10-16. The filing
 # gate was calibrated on claude-sonnet-5 (#158); rerun scripts/eval_filing_gate.py
 # after any model change before trusting its verdicts.
 DEFAULT_MODEL = claude_env.PIPELINE_MODEL
@@ -385,7 +385,7 @@ def _subprocess_env_for_compile_claude() -> dict[str, str]:
     process's environment.
 
     Always takes the fleet route (hooks/claude_env.py fleet_env: the Anthropic
-    API when a key is configured, else the copilot-api proxy), whatever it
+    API on the configured key, raising when there is none), whatever it
     inherited. Before 2026-09-25 the route depended on the caller:
     the nightly launchd run reached the Max login, a hand run from a desktop
     session inherited the app's base URL, and a shell that loaded

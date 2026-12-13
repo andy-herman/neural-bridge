@@ -612,7 +612,7 @@ def test_prompt_echo_rejected_but_plain_public_citations_allowed():
 
 def test_restricted_low_level_argv_and_environment_do_not_change_native_defaults(tmp_path):
     cwd = tmp_path.resolve()
-    routed = {"ANTHROPIC_BASE_URL": "http://localhost:4142", "ANTHROPIC_API_KEY": "copilot-proxy",
+    routed = {"ANTHROPIC_API_KEY": "sk-ant-test-routed",
               "NB_DISCORD_WEBHOOK": "must-not-leak", "SECRET": "must-not-leak"}
     with patch.object(claude_invoke, "_subprocess_env", return_value=routed) as env, \
          patch.object(claude_invoke.subprocess, "Popen", return_value=Mock()) as spawn, \

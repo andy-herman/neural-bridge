@@ -109,8 +109,8 @@ def _subprocess_env_for_claude() -> dict[str, str]:
     argv limit and crashing a flush. Verified 2026-09-23 that hooks do fire
     for nested `claude -p` calls and that their transcripts exist.
 
-    Always takes the fleet route (claude_env.fleet_env: the Anthropic API when
-    a key is configured, else the copilot-api proxy), whatever it inherited.
+    Always takes the fleet route (claude_env.fleet_env: the Anthropic API on
+    the configured key, raising when there is none), whatever it inherited.
     This hook inherits the environment of the session that just ended, and
     until 2026-09-25 it called claude-sonnet-5 on whatever route that happened
     to be: the proxy inside an agent turn, which rejects Claude 5, so every
