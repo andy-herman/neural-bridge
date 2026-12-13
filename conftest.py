@@ -22,6 +22,16 @@ def _no_ambient_model_route(monkeypatch):
     monkeypatch.setenv("NB_MODEL_ROUTE", "proxy")
     monkeypatch.delenv("NB_ANTHROPIC_API_KEY", raising=False)
     monkeypatch.setenv("NB_ANTHROPIC_KEY_FILE", "/nonexistent/nb-test-anthropic-api-key")
+    # A test that clears the whole environment would otherwise fall back to
+    # the real key file in its default place: present on the Mac Mini, absent
+    # in CI, so such a test passed here and failed there (2026-12-12).
+    import sys
+    from pathlib import Path
+    hooks = str(Path(__file__).resolve().parent / "hooks")
+    if hooks not in sys.path:
+        sys.path.insert(0, hooks)
+    import claude_env
+    monkeypatch.setattr(claude_env, "DEFAULT_API_KEY_FILE", "/nonexistent/nb-test-default-api-key")
 
 
 @pytest.fixture(autouse=True)
