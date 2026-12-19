@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<!-- Loid's lunch health check-in (scripts/telegram_bot/loid_checkin.py).
+	     Daily including weekends, in the Mac's local time (Pacific).
+	     LOID_TELEGRAM_ALLOWED_USERS matches the loid-telegram plist. -->
+	<key>EnvironmentVariables</key>
+	<dict>
+		<key>HOME</key>
+		<string>/Users/andyherman</string>
+		<key>LOID_TELEGRAM_ALLOWED_USERS</key>
+		<string>7956689602</string>
+		<key>PATH</key>
+		<string>/Users/andyherman/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin</string>
+		<key>PYTHONUNBUFFERED</key>
+		<string>1</string>
+		<key>USER</key>
+		<string>andyherman</string>
+	</dict>
+	<key>Label</key>
+	<string>com.andyherman.neural-bridge.loid-checkin-lunch</string>
+	<key>ProcessType</key>
+	<string>Background</string>
+	<!-- Spawned via its named sh wrapper, never the venv python directly.
+	     See scripts/launchd/README.md. -->
+	<key>ProgramArguments</key>
+	<array>
+		<string>/Users/andyherman/.local/libexec/launchd/nb-loid-checkin-lunch</string>
+		<string>/Users/andyherman/Development/neural-bridge/.venv/bin/python</string>
+		<string>-m</string>
+		<string>scripts.telegram_bot.loid_checkin</string>
+		<string>--kind</string>
+		<string>lunch</string>
+	</array>
+	<key>StandardErrorPath</key>
+	<string>/Users/andyherman/Library/Logs/neural-bridge/loid-checkin.stderr.log</string>
+	<key>StandardOutPath</key>
+	<string>/Users/andyherman/Library/Logs/neural-bridge/loid-checkin.log</string>
+	<key>StartCalendarInterval</key>
+	<dict>
+		<key>Hour</key>
+		<integer>12</integer>
+		<key>Minute</key>
+		<integer>30</integer>
+	</dict>
+	<key>WorkingDirectory</key>
+	<string>/Users/andyherman/Development/neural-bridge</string>
+</dict>
+</plist>

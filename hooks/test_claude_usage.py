@@ -277,6 +277,7 @@ class TestCallers(unittest.TestCase):
     def test_every_named_job(self):
         root = HOOKS.parent
         for rel, job in (("scripts/telegram_bot/luna_checkin.py", "luna_checkin"),
+                         ("scripts/telegram_bot/loid_checkin.py", "loid_checkin"),
                          ("scripts/echo/synthesize_profile.py", "echo_synthesis"),
                          ("scripts/publish/prepare_week.py", "publish_prep"),
                          ("scripts/telegram_bot/council_bridge.py", "council_router"),

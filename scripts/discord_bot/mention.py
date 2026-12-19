@@ -609,10 +609,11 @@ MENTION_ALLOWED_TOOLS: dict[str, str] = {
     "ux-designer":         "WebSearch,WebFetch,Read,Glob,Grep,Write,Edit",
     # Loid: career strategist. Read/Write/Edit on his vault folder + Glob/Grep
     # for navigation. Bash is required for the `synapse-journal` CLI (reads
-    # Synapse SQLite, writes journal entries on Andy's explicit ask). No web
-    # tools (he is a conversational strategist, not a researcher; market /
-    # competitor research goes to @research).
-    "loid":                "Read,Glob,Grep,Write,Edit,Bash",
+    # Synapse SQLite, writes journal entries on Andy's explicit ask). Web
+    # tools since 2026-12 for his health-coach role: looking up calories for
+    # branded and restaurant food Andy reports. Market / competitor research
+    # still goes to @research.
+    "loid":                "WebSearch,WebFetch,Read,Glob,Grep,Write,Edit,Bash",
 }
 
 

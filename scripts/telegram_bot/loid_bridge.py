@@ -45,6 +45,7 @@ import logging
 import os
 import sys
 import tempfile
+import time
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 from typing import Optional
@@ -68,6 +69,7 @@ from scripts.discord_bot.agent_runtime import TurnRequest, run_agent_turn
 from scripts.discord_bot.keychain import get_token
 from scripts.telegram_bot import resilience  # noqa: E402
 from scripts.telegram_bot import history_store  # noqa: E402
+from scripts.telegram_bot import checkin_log  # noqa: E402
 from scripts.env_file import load_default_env  # noqa: E402
 
 
@@ -141,6 +143,12 @@ def _is_authorized(update: Update) -> bool:
     return user.id in _allowed_user_ids()
 
 
+def _owner_invoked(user) -> bool:
+    """True only for a turn an allowlisted human started. Gates Loid's private
+    tools (private_tools.py), the same rule as the Discord path in handlers.py."""
+    return user is not None and not getattr(user, "is_bot", False) and user.id in _allowed_user_ids()
+
+
 # ----------------------------------------------------------------------
 # Conversation history (per chat, in-memory rolling window)
 # ----------------------------------------------------------------------
@@ -171,6 +179,27 @@ def _push_history(chat_id: int, author: str, content: str) -> None:
 def _chat_history_for(chat_id: int) -> list[dict]:
     _ensure_history()
     return list(_chat_history.get(chat_id, []))
+
+
+# The newest health check-in already in each chat's history. loid_checkin.py
+# runs as its own process, so it records to checkin_log rather than to
+# history_store, which this bridge holds in memory and rewrites on every turn.
+_checkins_seen: dict[int, float] = {}
+
+
+def _absorb_checkins(chat_id: int, now: float | None = None) -> int:
+    """Put scheduled check-ins this chat has not seen into its history, as
+    Loid's own turns, so a reply ("had a salad") has its context."""
+    now = now if now is not None else time.time()
+    after = _checkins_seen.get(chat_id, now - checkin_log.LOOKBACK_SECONDS)
+    entries = checkin_log.since(chat_id, after, path=checkin_log.LOID_LOG_PATH)
+    for entry in entries:
+        _push_history(chat_id, "Loid", f"(my scheduled {entry.get('kind', '')} health check-in) {entry['text']}")
+    if entries:
+        _checkins_seen[chat_id] = entries[-1]["ts"]
+    else:
+        _checkins_seen.setdefault(chat_id, after)
+    return len(entries)
 
 
 # ----------------------------------------------------------------------
@@ -307,6 +336,10 @@ async def _process_message(
     except Exception:
         pass
 
+    absorbed = _absorb_checkins(chat_id)
+    if absorbed:
+        log(f"MSG absorbed {absorbed} check-in(s) into history: chat={chat_id}")
+
     # Shared invocation core; see scripts/discord_bot/agent_runtime.py.
     result = await run_agent_turn(
         TurnRequest(
@@ -316,6 +349,8 @@ async def _process_message(
             channel_kind="DM",
             history=_chat_history_for(chat_id),
             conversation_log_path="",
+            # Private tools (the health tracker) only for Andy's own messages.
+            owner_invoked=_owner_invoked(message.from_user),
         ),
         log=log,
     )
