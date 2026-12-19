@@ -31,7 +31,7 @@ Six layers, built bottom-up:
 | `docs-editor` | Internal docs: SOPs, ADRs, runbooks, READMEs, repo wiki drift |
 | `echo` | Andy's voice-double: voice profile upkeep and AI-tell review of drafts |
 | `librarian` | Maintains the Luna Master Obsidian vault: INDEX, audits, structure |
-| `loid` | Career strategist; Synapse DB via CLI; Telegram and Discord |
+| `loid` | Career strategist and health coach; Synapse DB via CLI, health tracker; Telegram and Discord |
 | `luna` | Executive assistant: calendar and Gmail via MCP, proactive scheduling, handoffs |
 | `recruiter` | Designs and provisions new specialist agents |
 | `research` | Multi-source synthesis, citations, threat-model write-ups |

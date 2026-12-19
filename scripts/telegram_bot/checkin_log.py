@@ -15,6 +15,8 @@ import time
 from pathlib import Path
 
 LOG_PATH = Path.home() / "Library" / "Application Support" / "neural-bridge" / "luna-checkins.jsonl"
+# Loid's health check-ins (loid_checkin.py) use the same mechanism, own file.
+LOID_LOG_PATH = LOG_PATH.with_name("loid-checkins.jsonl")
 KEEP = 40
 # On the bridge's first message after a restart, how far back to look.
 LOOKBACK_SECONDS = 36 * 3600

@@ -116,7 +116,7 @@ The script is `job-wrapper.sh`, and each job starts its own copy, `~/.local/libe
 
 `install.sh` copies the wrappers for every plist here, but it only copies and re-bootstraps the plists in its `AGENTS` list. The Telegram bridges and loop-engineer are not on it, so a change to one of their plists takes a manual `launchctl bootout` and `launchctl bootstrap` of the installed copy (for luna-telegram, the symlink in `~/Library/LaunchAgents` points at this directory). auto-reload restarts the bridges in place, which keeps their old definition.
 
-`luna-checkin-morning`, `luna-checkin-evening` and `memory-canary` are not in `install.sh`. After editing one, copy it into `~/Library/LaunchAgents/`, check `launchctl print gui/$(id -u)/<label>` shows `state = not running`, then reload it with `launchctl bootout gui/$(id -u)/<label>` and `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist`.
+`luna-checkin-morning`, `luna-checkin-evening`, the four `loid-checkin-*` jobs (morning 08:30, lunch 12:30, afternoon 15:00, evening 19:30, daily) and `memory-canary` are not in `install.sh`. To install one the first time, copy `job-wrapper.sh` to the `~/.local/libexec/launchd/nb-<job>` path its plist names (or run `install.sh`, which copies every wrapper), copy the plist into `~/Library/LaunchAgents/`, and `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist`. After editing one, copy it into `~/Library/LaunchAgents/`, check `launchctl print gui/$(id -u)/<label>` shows `state = not running`, then reload it with `launchctl bootout gui/$(id -u)/<label>` and `launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/<label>.plist`.
 
 ## Troubleshooting
 
